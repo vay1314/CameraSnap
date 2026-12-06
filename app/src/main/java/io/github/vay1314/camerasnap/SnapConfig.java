@@ -15,6 +15,10 @@ final class SnapConfig {
 
     static final long MAX_SESSION_MS = 3_600_000;
 
+    static final int HOLD_DOWN = 0, TOGGLE_UP = 1;
+    final int shortcut;
+    final String videoSize;
+    final int videoFps;
     final int mode;
     final int photoVibration;
     final String cameraId;
@@ -35,6 +39,20 @@ final class SnapConfig {
 
     SnapConfig(int mode, String cameraId, String savePath, String saveTree, String saveTreeName,
             String photoFormat, String photoSize, int photoVibration) {
+        this(mode, cameraId, savePath, saveTree, saveTreeName, photoFormat, photoSize, photoVibration, "", HOLD_DOWN);
+    }
+
+    SnapConfig(int mode, String cameraId, String savePath, String saveTree, String saveTreeName,
+            String photoFormat, String photoSize, int photoVibration, String videoSize, int shortcut) {
+        this(mode, cameraId, savePath, saveTree, saveTreeName, photoFormat, photoSize, photoVibration,
+                videoSize, shortcut, VideoOptions.DEFAULT_FPS);
+    }
+
+    SnapConfig(int mode, String cameraId, String savePath, String saveTree, String saveTreeName,
+            String photoFormat, String photoSize, int photoVibration, String videoSize, int shortcut, int videoFps) {
+        this.videoFps = videoFps >= 24 && videoFps <= 60 ? videoFps : VideoOptions.DEFAULT_FPS;
+        this.videoSize = videoSize == null ? "" : videoSize;
+        this.shortcut = shortcut == TOGGLE_UP ? TOGGLE_UP : HOLD_DOWN;
         this.photoVibration = PhotoFeedback.normalize(photoVibration);
         this.mode = mode == PHOTO || mode == VIDEO ? mode : OFF;
         this.cameraId = cameraId == null ? "" : cameraId;
@@ -73,7 +91,8 @@ final class SnapConfig {
         return new SnapConfig(pref.getInt("mode", OFF), pref.getString("camera_id", ""),
                 pref.getString("save_path", MediaSavePath.DEFAULT),
                 pref.getString("save_tree", ""), pref.getString("save_tree_name", ""),
-                pref.getString("photo_format", PhotoOptions.JPEG), pref.getString("photo_size", ""), pref.getInt("photo_vibration", PhotoFeedback.EVERY));
+                pref.getString("photo_format", PhotoOptions.JPEG), pref.getString("photo_size", ""), pref.getInt("photo_vibration", PhotoFeedback.EVERY),
+                pref.getString("video_size", ""), pref.getInt("shortcut", HOLD_DOWN), pref.getInt("video_fps", VideoOptions.DEFAULT_FPS));
     }
 
     static SnapConfig fromBundle(Bundle bundle) {
@@ -81,11 +100,15 @@ final class SnapConfig {
                 new SnapConfig(bundle.getInt("mode", OFF), bundle.getString("camera_id", ""),
                         bundle.getString("save_path", MediaSavePath.DEFAULT),
                         bundle.getString("save_tree", ""), bundle.getString("save_tree_name", ""),
-                        bundle.getString("photo_format", PhotoOptions.JPEG), bundle.getString("photo_size", ""), bundle.getInt("photo_vibration", PhotoFeedback.EVERY));
+                        bundle.getString("photo_format", PhotoOptions.JPEG), bundle.getString("photo_size", ""), bundle.getInt("photo_vibration", PhotoFeedback.EVERY),
+                        bundle.getString("video_size", ""), bundle.getInt("shortcut", HOLD_DOWN), bundle.getInt("video_fps", VideoOptions.DEFAULT_FPS));
     }
 
     Bundle toBundle() {
         Bundle bundle = new Bundle();
+        bundle.putInt("video_fps", videoFps);
+        bundle.putInt("shortcut", shortcut);
+        bundle.putString("video_size", videoSize);
         bundle.putInt("mode", mode);
         bundle.putString("camera_id", cameraId);
         bundle.putString("save_path", savePath);

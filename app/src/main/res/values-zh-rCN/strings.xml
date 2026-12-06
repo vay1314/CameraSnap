@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">CameraSnap</string>
-    <string name="xposed_desc">熄屏时长按音量下键拍照或录像。</string>
+    <string name="xposed_desc">锁屏时通过自选的音量键快捷方式拍照或录像，息屏、亮屏均可使用。</string>
     <string name="text_join">%1$s\n%2$s</string>
     <string name="error_detail">%1$s · %2$s</string>
     <string name="system_connection">系统连接</string>
@@ -8,10 +8,10 @@
     <string name="capture_mode">拍摄模式</string>
     <string name="mode_off">关闭</string>
     <string name="mode_off_summary">保留音量键原有的系统功能。</string>
-    <string name="mode_photo">熄屏连拍</string>
-    <string name="mode_photo_summary">每次连拍最多保存 100 张照片。</string>
-    <string name="mode_video">熄屏录像</string>
-    <string name="mode_video_summary">录制画面和声音，开始和结束时各短振一次。</string>
+    <string name="mode_photo">锁屏连拍</string>
+    <string name="mode_photo_summary">锁屏时连拍，每次最多保存 100 张照片。</string>
+    <string name="mode_video">锁屏录像</string>
+    <string name="mode_video_summary">锁屏时录制画面与声音，开始和结束时各短暂振动一次。</string>
     <string name="capture_settings">拍摄设置</string>
     <string name="camera">摄像头</string>
     <string name="camera_auto">自动（后置摄像头）</string>
@@ -45,7 +45,7 @@
     <string name="hide_icon">隐藏桌面图标</string>
     <string name="hide_icon_summary">隐藏后可从相机设置的“街拍”入口打开。关闭此开关可恢复图标。</string>
     <string name="how_to_use">使用方法</string>
-    <string name="how_to_use_summary">熄屏时长按音量下键开始拍摄，松开即停止。点亮屏幕、按电源键或音量上键也会停止拍摄。单次拍摄最长 1 小时。</string>
+    <string name="how_to_use_summary">锁屏时可使用所选快捷键，息屏、亮屏均可。音量下：按住开始拍摄，松开停止。音量上：按住至少 1 秒开始，再次按住至少 1 秒停止，松开后继续拍摄。解锁设备、按电源键或另一个音量键会停止拍摄；单纯亮屏或息屏不会停止。单次拍摄最长 1 小时。</string>
     <string name="first_use">首次使用</string>
     <string name="first_use_summary">在 LSPosed 中启用 CameraSnap，作用域勾选相机和系统框架，然后重启手机。拍照需要相机权限，录像还需要麦克风权限。</string>
     <string name="folder_missing">所选文件夹不存在。</string>
@@ -70,14 +70,14 @@
     <string name="selected_folder">所选文件夹</string>
     <string name="selected_folder_name">所选文件夹：%1$s</string>
     <string name="plain_text">%1$s</string>
-    <string name="module_settings_summary">熄屏拍照与录像设置</string>
-    <string name="notification_channel">熄屏拍摄</string>
+    <string name="module_settings_summary">锁屏拍照与录像设置</string>
+    <string name="notification_channel">锁屏拍摄</string>
     <string name="notification_photo">正在连拍</string>
     <string name="notification_video">正在录像</string>
     <string name="notification_stop_hint">松开音量下键，或点击“停止”结束拍摄。</string>
     <string name="stop">停止</string>
     <string name="thermal_stop">设备温度过高，已停止拍摄。</string>
-    <string name="start_check">未能开始拍摄，请选择拍摄模式、授予所需权限，并确保屏幕已关闭。</string>
+    <string name="start_check">未能开始拍摄，请选择拍摄模式、授予所需权限，并确保设备处于锁屏状态。</string>
     <string name="start_hot">设备温度过高，请待设备冷却后再拍摄。</string>
     <string name="start_failed">拍摄启动失败：%1$s</string>
     <string name="photo_timeout">等待相机返回照片超时。</string>
@@ -128,4 +128,18 @@
     <string name="language_ru">Русский</string>
     <string name="other_settings">其他</string>
     <string name="project_address">项目地址</string>
+    <string name="video_resolution">录像分辨率</string>
+    <string name="video_frame_rate_hint">按摄像头和分辨率提供可用帧率，录制后显示实际平均帧率。</string>
+    <string name="shortcut">拍摄快捷键</string>
+    <string name="shortcut_down">长按音量下</string>
+    <string name="shortcut_down_hint">锁屏时按住开始拍摄，松开停止；息屏、亮屏均可使用。</string>
+    <string name="shortcut_up">长按音量上 1 秒</string>
+    <string name="shortcut_up_hint">锁屏时按住至少 1 秒开始拍摄，再次按住至少 1 秒停止；松开后继续拍摄，息屏、亮屏均可使用。</string>
+    <string name="notification_stop_toggle">再次长按音量上键 1 秒，或点击“停止”结束拍摄。</string>
+    <string name="video_recording_toggle">正在录像，再次长按音量上键 1 秒停止。</string>
+    <string name="video_frame_rate">录像帧率</string>
+    <string name="video_fps_value">%1$d 帧/秒</string>
+    <string name="video_fps_result">目标 %1$d 帧/秒 · 实际平均 %2$.1f 帧/秒</string>
+    <string name="video_fps_unavailable">目标 %1$d 帧/秒 · 无法统计实际帧率</string>
+    <string name="video_resolution_fallback">已自动回退至 %1$s。</string>
 </resources>

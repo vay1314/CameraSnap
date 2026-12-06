@@ -12,7 +12,6 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Build;
-import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -25,7 +24,9 @@ final class SystemKeyDispatcher {
     private final HookEntry module;
     private final Handler worker;
     private final HandlerThread thread;
-    private final PowerManager power;
+    private final HandlerThread configThread;
+    private final Handler configWorker;
+    private final CaptureLockGuard lockGuard;
     private final PressGesture gesture;
     private volatile int mode = SnapConfig.OFF;
     private volatile boolean ready;
@@ -34,28 +35,45 @@ final class SystemKeyDispatcher {
     private ContentObserver observer;
     private BroadcastReceiver receiver;
     private boolean observerRegistered, receiverRegistered;
-    private boolean claimedVolumeDown;
+    private final ShortcutPress presses = new ShortcutPress();
+    private ShortcutPress.Press gesturePress;
+    private volatile boolean haveConfiguration;
+    private boolean configLoading, configReloadRequested;
+    private volatile int shortcut = SnapConfig.HOLD_DOWN;
     private final String hookDescription;
     private int retries;
+    private long lastConfigWarningAt;
     private final Runnable refresh = this::reload;
+    private final Runnable pendingTimeout = presses::discardWaiting;
     private BoundCapture capture;
-    private final Runnable captureTimeout = this::stopCapture;
+    private long captureSession;
+    private CaptureTrace captureTrace;
+    private final Runnable captureTimeout = this::cancelCapture;
 
     SystemKeyDispatcher(Context context, HookEntry module, String description) {
         this.context = context;
         this.module = module;
         this.hookDescription = description;
-        power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         thread = new HandlerThread("CameraSnapPolicy");
         thread.start();
         worker = new Handler(thread.getLooper());
+        configThread = new HandlerThread("CameraSnapConfig");
+        configThread.start();
+        configWorker = new Handler(configThread.getLooper());
         gesture = new PressGesture(new PressGesture.Scheduler() {
             @Override public void schedule(Runnable task, long delay) { worker.postDelayed(task, delay); }
             @Override public void cancel(Runnable task) { worker.removeCallbacks(task); }
         }, new PressGesture.Actions() {
-            @Override public void start() { startCapture(); }
+            @Override public void start() {
+                if (!ready || !presses.isHeld(gesturePress)) { gesture.cancel(); return; }
+                startCapture();
+            }
             @Override public void stop() { stopCapture(); }
-        });
+        }, () -> presses.isHeld(gesturePress));
+        lockGuard = new CaptureLockGuard(CaptureLockGuard.probe(context), new CaptureLockGuard.Scheduler() {
+            @Override public void schedule(Runnable task, long delay) { worker.postDelayed(task, delay); }
+            @Override public void cancel(Runnable task) { worker.removeCallbacks(task); }
+        }, this::cancelCapture);
         worker.post(() -> {
             if (closed) return;
             try {
@@ -65,9 +83,15 @@ final class SystemKeyDispatcher {
                 context.getContentResolver().registerContentObserver(SnapConfig.URI, true, observer);
                 observerRegistered = true;
                 IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+                filter.addAction(Intent.ACTION_SCREEN_OFF);
+                filter.addAction(Intent.ACTION_USER_PRESENT);
                 filter.addAction("android.intent.action.USER_SWITCHED");
                 receiver = new BroadcastReceiver() {
-                    @Override public void onReceive(Context ctx, Intent intent) { gesture.cancel(); }
+                    @Override public void onReceive(Context ctx, Intent intent) {
+                        String action = intent.getAction();
+                        if (Intent.ACTION_USER_PRESENT.equals(action) || "android.intent.action.USER_SWITCHED".equals(action) ||
+                                !lockGuard.isLocked()) cancelCapture();
+                    }
                 };
                 if (Build.VERSION.SDK_INT >= 33)
                     context.registerReceiver(receiver, filter, null, worker, Context.RECEIVER_NOT_EXPORTED);
@@ -80,70 +104,180 @@ final class SystemKeyDispatcher {
 
     private void reload() {
         if (closed) return;
-        try {
-            SnapConfig config = SnapConfig.fromBundle(context.getContentResolver().call(SnapConfig.URI, "get", null, null));
-            if (mode != config.mode) gesture.cancel();
-            mode = config.mode;
-            ready = true;
-            retries = 0;
-            worker.removeCallbacks(refresh);
-            context.getContentResolver().call(SnapConfig.URI, "system_ready", hookDescription, null);
-        } catch (RuntimeException e) {
-            gesture.cancel();
-            mode = SnapConfig.OFF;
-            ready = false;
-            if (!closed && retries++ < 12) {
-                worker.removeCallbacks(refresh);
-                worker.postDelayed(refresh, 5000);
-            }
-            module.log(Log.WARN, HookEntry.TAG, "Module configuration unavailable; keys retain original behavior", e);
+        if (configLoading) { configReloadRequested = true; return; }
+        configLoading = true;
+        configWorker.post(() -> {
+            long readStarted = SystemClock.elapsedRealtime();
+            android.util.Log.i(HookEntry.TAG, "Configuration read_started elapsed=" + readStarted);
+            android.os.Bundle state = null;
+            RuntimeException failure = null;
+            try {
+                state = context.getContentResolver().call(SnapConfig.URI, "get", hookDescription, null);
+                if (state == null || !state.containsKey("mode"))
+                    throw new IllegalStateException("Configuration provider returned no state");
+            } catch (RuntimeException e) { failure = e; }
+            android.util.Log.i(HookEntry.TAG, "Configuration readMs=" + (SystemClock.elapsedRealtime() - readStarted) +
+                    " success=" + (failure == null));
+            android.os.Bundle result = state;
+            RuntimeException error = failure;
+            if (!closed) worker.post(() -> applyConfiguration(result, error));
+        });
+    }
+
+    private void applyConfiguration(android.os.Bundle state, RuntimeException failure) {
+        configLoading = false;
+        if (closed) return;
+        if (configReloadRequested) {
+            configReloadRequested = false;
+            reload();
+            return;
         }
+        SnapConfig config = null;
+        if (failure == null) {
+            try { config = SnapConfig.fromBundle(state); }
+            catch (RuntimeException e) { failure = e; }
+        }
+        if (failure != null) {
+            stopGesture();
+            ready = false;
+            worker.removeCallbacks(refresh);
+            if (presses.isWaiting(SystemClock.uptimeMillis())) worker.postDelayed(refresh, 250);
+            else if (retries++ < 12) worker.postDelayed(refresh, 5000);
+            long now = SystemClock.uptimeMillis();
+            if (lastConfigWarningAt == 0 || now - lastConfigWarningAt >= 5000) {
+                module.log(Log.WARN, HookEntry.TAG, "Module configuration unavailable; waiting for a fresh configuration", failure);
+                lastConfigWarningAt = now;
+            }
+            return;
+        }
+        if (captureSession != 0 && state.getLong("finished_session", 0) == captureSession) stopGesture();
+        if (mode != config.mode || shortcut != config.shortcut) stopGesture();
+        shortcut = config.shortcut;
+        gesture.setToggle(shortcut == SnapConfig.TOGGLE_UP);
+        mode = config.mode;
+        lastConfigWarningAt = 0;
+        haveConfiguration = true;
+        ready = true;
+        retries = 0;
+        worker.removeCallbacks(refresh);
+        worker.removeCallbacks(pendingTimeout);
+        if (mode == SnapConfig.OFF || !lockGuard.isLocked()) {
+            presses.discardWaiting();
+            return;
+        }
+        int selectedKey = shortcut == SnapConfig.TOGGLE_UP ? KeyEvent.KEYCODE_VOLUME_UP : KeyEvent.KEYCODE_VOLUME_DOWN;
+        ShortcutPress.Press pending = presses.resumeWaiting(selectedKey, SystemClock.uptimeMillis());
+        presses.discardWaiting();
+        if (pending != null) {
+            module.log(Log.INFO, HookEntry.TAG, "Configuration ready; resuming held shortcut key=" + pending.key);
+            beginPress(pending, shortcut);
+        }
+    }
+
+    private void beginPress(ShortcutPress.Press press, int selectedShortcut) {
+        if (closed || !ready || mode == SnapConfig.OFF || shortcut != selectedShortcut ||
+                !presses.isHeld(press) || !lockGuard.isLocked()) return;
+        gesturePress = press;
+        long due = press.downTime + (selectedShortcut == SnapConfig.TOGGLE_UP ? 1000 : ViewConfiguration.getLongPressTimeout());
+        gesture.down(due - SystemClock.uptimeMillis());
+        lockGuard.start();
     }
 
     boolean intercept(KeyEvent event, int userId) {
         if (closed) return false;
         int key = event.getKeyCode();
         boolean up = event.getAction() == KeyEvent.ACTION_UP;
-
-        if (key == KeyEvent.KEYCODE_VOLUME_DOWN && up) {
-            boolean consumed = claimedVolumeDown;
-            claimedVolumeDown = false;
-            worker.post(gesture::cancel);
-            return consumed;
-        }
-
-        if (key == KeyEvent.KEYCODE_VOLUME_DOWN && event.getRepeatCount() > 0) return claimedVolumeDown;
-        if (!ready) {
-            if (key == KeyEvent.KEYCODE_VOLUME_DOWN && event.getRepeatCount() == 0) worker.post(refresh);
-            return false;
-        }
-        if (userId != 0 || power == null || power.isInteractive() || mode == SnapConfig.OFF) {
-            worker.post(gesture::cancel);
-            return false;
-        }
-        if (key == KeyEvent.KEYCODE_POWER || key == KeyEvent.KEYCODE_VOLUME_UP) {
-            worker.post(gesture::cancel);
-            return false;
-        }
-        if (key != KeyEvent.KEYCODE_VOLUME_DOWN) return false;
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            claimedVolumeDown = true;
-            if (event.getRepeatCount() == 0) {
-                long due = event.getDownTime() + ViewConfiguration.getLongPressTimeout();
+        if (up) {
+            ShortcutPress.Press released = presses.release(key, event.getDownTime());
+            if (released != null && (released.claimed || released.dispatched)) {
+                boolean canceled = event.isCanceled() || userId != 0 || !lockGuard.isLocked();
                 worker.post(() -> {
-                    if (!closed && mode != SnapConfig.OFF && !power.isInteractive())
-                        gesture.down(due - SystemClock.uptimeMillis());
+                    if (canceled || !lockGuard.isLocked()) cancelCapture();
+                    else {
+                        gesture.release();
+                        if (capture == null) lockGuard.stop();
+                    }
                 });
+                return released.claimed;
             }
         }
-        return true;
+        if (event.getRepeatCount() > 0 && presses.isClaimed(key, event.getDownTime())) {
+            if (userId != 0 || !lockGuard.isLocked()) worker.post(this::cancelCapture);
+            return true;
+        }
+        if (userId != 0 || !lockGuard.isLocked()) {
+            presses.cancel();
+            worker.post(this::cancelCapture);
+            return false;
+        }
+        boolean volume = key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP;
+        if (key == KeyEvent.KEYCODE_POWER) {
+            presses.cancel();
+            worker.post(this::cancelCapture);
+            return false;
+        }
+        int selectedShortcut = shortcut;
+        int selectedKey = selectedShortcut == SnapConfig.TOGGLE_UP ? KeyEvent.KEYCODE_VOLUME_UP : KeyEvent.KEYCODE_VOLUME_DOWN;
+        if (!ready) {
+            if (volume && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                if (presses.hasOtherKey(key)) {
+                    presses.cancel();
+                    worker.post(this::cancelCapture);
+                    return false;
+                }
+                boolean consume = haveConfiguration && mode != SnapConfig.OFF && key == selectedKey;
+                presses.down(key, event.getDownTime(), consume, true,
+                        SystemClock.elapsedRealtime() - Math.max(0, SystemClock.uptimeMillis() - event.getDownTime()));
+                worker.removeCallbacks(pendingTimeout);
+                worker.postDelayed(pendingTimeout, Math.max(0,
+                        event.getDownTime() + ShortcutPress.CONFIG_WAIT_MS - SystemClock.uptimeMillis()));
+                worker.post(() -> {
+                    retries = 0;
+                    if (!configLoading) { worker.removeCallbacks(refresh); reload(); }
+                });
+                return consume;
+            }
+            return false;
+        }
+        if (mode == SnapConfig.OFF) return false;
+        if (volume && key != selectedKey) {
+            presses.cancel();
+            worker.post(this::cancelCapture);
+            return false;
+        }
+        if (key != selectedKey || up) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            ShortcutPress.Press press = presses.down(key, event.getDownTime(), true, false,
+                    SystemClock.elapsedRealtime() - Math.max(0, SystemClock.uptimeMillis() - event.getDownTime()));
+            worker.post(() -> beginPress(press, selectedShortcut));
+            return true;
+        }
+        return false;
+    }
+
+    private void stopGesture() {
+        presses.cancelDispatched();
+        gesture.cancel();
+        stopCapture();
+    }
+
+    private void cancelCapture() {
+        presses.cancel();
+        worker.removeCallbacks(pendingTimeout);
+        stopGesture();
     }
 
     private void startCapture() {
-        if (closed || mode == SnapConfig.OFF || power.isInteractive()) return;
+        if (closed || !ready || mode == SnapConfig.OFF || !lockGuard.isLocked()) return;
         stopCapture();
-        Intent service = new Intent(SnapConfig.ACTION_START)
+        captureSession = SystemClock.elapsedRealtimeNanos();
+        captureTrace = new CaptureTrace(captureSession, gesturePress.elapsedTime, "policy");
+        CaptureTrace timing = captureTrace;
+        timing.mark("shortcut_recognized", "key=" + gesturePress.key);
+        Intent service = new Intent(SnapConfig.ACTION_START).putExtra("capture_session", captureSession)
+                .putExtra(CaptureTrace.START_ELAPSED, gesturePress.elapsedTime)
                 .setClassName(SnapConfig.PACKAGE, SnapConfig.PACKAGE + ".SnapService");
+        long session = captureSession;
         capture = new BoundCapture(new BoundCapture.Transport() {
             private ServiceConnection connection;
 
@@ -151,10 +285,13 @@ final class SystemKeyDispatcher {
                 connection = new ServiceConnection() {
                     @Override public void onServiceConnected(ComponentName name, IBinder binder) {
                         try { connected.run(); }
-                        catch (RuntimeException e) { module.log(Log.ERROR, HookEntry.TAG, "Bound capture start failed", e); }
+                        catch (RuntimeException e) {
+                            if (captureSession == session) cancelCapture();
+                            module.log(Log.ERROR, HookEntry.TAG, "Bound capture start failed", e);
+                        }
                     }
                     private void disconnect() {
-                        try { disconnected.run(); }
+                        try { disconnected.run(); if (captureSession == session) cancelCapture(); }
                         catch (RuntimeException e) { module.log(Log.ERROR, HookEntry.TAG, "Capture binding cleanup failed", e); }
                     }
                     @Override public void onServiceDisconnected(ComponentName name) { disconnect(); }
@@ -170,9 +307,11 @@ final class SystemKeyDispatcher {
             }
 
             @Override public void start() {
-                if (closed || mode == SnapConfig.OFF || power.isInteractive())
+                if (closed || !ready || mode == SnapConfig.OFF || !lockGuard.isLocked())
                     throw new IllegalStateException("Capture gesture is no longer eligible");
+                timing.mark("service_bound", "");
                 context.startForegroundService(service);
+                timing.mark("service_start_requested", "");
                 worker.removeCallbacks(captureTimeout);
                 worker.postDelayed(captureTimeout, SnapConfig.MAX_SESSION_MS + 15_000);
                 module.log(Log.INFO, HookEntry.TAG, "Capture started with system service binding, capabilities=" +
@@ -180,23 +319,40 @@ final class SystemKeyDispatcher {
             }
 
             @Override public void stop() {
-                context.startService(new Intent(SnapConfig.ACTION_STOP)
+                context.startService(new Intent(SnapConfig.ACTION_STOP).putExtra("capture_session", session)
                         .setClassName(SnapConfig.PACKAGE, SnapConfig.PACKAGE + ".SnapService"));
             }
 
             @Override public void unbind() { context.unbindService(connection); }
         });
         try {
-            if (capture.begin()) worker.postDelayed(captureTimeout, 15_000);
-            else { capture = null; module.log(Log.ERROR, HookEntry.TAG, "Capture service binding was rejected"); }
+            timing.mark("bind_requested", "");
+            if (capture.begin()) {
+                worker.postDelayed(captureTimeout, 15_000);
+                lockGuard.start();
+            }
+            else {
+                timing.mark("bind_rejected", "");
+                capture = null;
+                gesture.cancel();
+                module.log(Log.ERROR, HookEntry.TAG, "Capture service binding was rejected");
+            }
         } catch (RuntimeException e) {
             capture = null;
+            gesture.cancel();
+            timing.mark("bind_failed", "error=" + e.getClass().getSimpleName());
             module.log(Log.ERROR, HookEntry.TAG, "Street snap service could not bind", e);
         }
     }
 
     private void stopCapture() {
+        if (captureTrace != null) {
+            captureTrace.mark("policy_stop", "keyHeld=" + presses.isHeld(gesturePress) + " locked=" + lockGuard.isLocked());
+            captureTrace = null;
+        }
+        lockGuard.stop();
         worker.removeCallbacks(captureTimeout);
+        captureSession = 0;
         BoundCapture current = capture;
         capture = null;
         try {
@@ -208,10 +364,13 @@ final class SystemKeyDispatcher {
     }
 
     boolean closeAndAwait(long timeoutMs) throws InterruptedException {
-        if (Looper.myLooper() == worker.getLooper()) return false;
+        if (Looper.myLooper() == worker.getLooper() || Looper.myLooper() == configWorker.getLooper()) return false;
         closed = true;
         ready = false;
         mode = SnapConfig.OFF;
+        presses.cancel();
+        configWorker.removeCallbacksAndMessages(null);
+        configThread.quitSafely();
         CountDownLatch cleaned = new CountDownLatch(1);
         java.util.concurrent.atomic.AtomicBoolean success = new java.util.concurrent.atomic.AtomicBoolean(true);
         worker.removeCallbacksAndMessages(null);
@@ -235,10 +394,11 @@ final class SystemKeyDispatcher {
                 thread.quitSafely();
                 cleaned.countDown();
             }
-        })) return !thread.isAlive();
+        })) return !thread.isAlive() && !configThread.isAlive();
         long deadline = SystemClock.elapsedRealtime() + timeoutMs;
         if (!cleaned.await(timeoutMs, TimeUnit.MILLISECONDS)) return false;
         thread.join(Math.max(1, deadline - SystemClock.elapsedRealtime()));
-        return success.get() && !cleanupFailed && !thread.isAlive();
+        configThread.join(Math.max(1, deadline - SystemClock.elapsedRealtime()));
+        return success.get() && !cleanupFailed && !thread.isAlive() && !configThread.isAlive();
     }
 }

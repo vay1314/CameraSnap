@@ -28,22 +28,32 @@ public final class SnapService extends Service {
     private PowerManager.WakeLock wakeLock;
     private CaptureEngine engine;
     private PowerManager power;
+    private CaptureLockGuard lockGuard;
     private boolean thermalRegistered;
     private boolean receiverRegistered;
     private boolean closing, restartAfterClose;
+    private long activeSession, activeOriginElapsed;
     private int activeMode = SnapConfig.OFF;
     private final PowerManager.OnThermalStatusChangedListener thermalListener = status -> {
         if (status >= PowerManager.THERMAL_STATUS_SEVERE && engine != null && !closing)
             engine.stop(AppText.of(R.string.thermal_stop));
     };
     private final BroadcastReceiver stopReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { requestStop(); }
+        @Override public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (Intent.ACTION_USER_PRESENT.equals(action) || "android.intent.action.USER_SWITCHED".equals(action) ||
+                    !lockGuard.isLocked()) requestStop();
+        }
     };
 
     @Override public void onCreate() {
         super.onCreate();
         updateNotificationChannel();
         power = getSystemService(PowerManager.class);
+        lockGuard = new CaptureLockGuard(CaptureLockGuard.probe(this), new CaptureLockGuard.Scheduler() {
+            @Override public void schedule(Runnable task, long delay) { main.postDelayed(task, delay); }
+            @Override public void cancel(Runnable task) { main.removeCallbacks(task); }
+        }, this::requestStop);
         try {
             power.addThermalStatusListener(getMainExecutor(), thermalListener);
             thermalRegistered = true;
@@ -66,7 +76,8 @@ public final class SnapService extends Service {
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle(localized.getString(mode == SnapConfig.VIDEO ? R.string.notification_video : R.string.notification_photo))
-                .setContentText(localized.getString(R.string.notification_stop_hint))
+                .setContentText(localized.getString(SnapConfig.read(this).shortcut == SnapConfig.TOGGLE_UP ?
+                        R.string.notification_stop_toggle : R.string.notification_stop_hint))
                 .setOngoing(true).addAction(new Notification.Action.Builder(null, localized.getString(R.string.stop), action).build()).build();
     }
 
@@ -79,14 +90,19 @@ public final class SnapService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && SnapConfig.ACTION_STOP.equals(intent.getAction())) {
-            requestStop();
+            long session = intent.getLongExtra("capture_session", 0);
+            if (session == 0 || session == activeSession) requestStop();
             return START_NOT_STICKY;
         }
         if (intent == null || !SnapConfig.ACTION_START.equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
         }
+        activeSession = intent.getLongExtra("capture_session", 0);
+        activeOriginElapsed = intent.getLongExtra(CaptureTrace.START_ELAPSED, 0);
         SnapConfig config = SnapConfig.read(this);
+        CaptureTrace trace = new CaptureTrace(activeSession, activeOriginElapsed);
+        trace.mark("service_received", "mode=" + config.mode);
         try {
             Notification notification = captureNotification(config.mode);
             if (Build.VERSION.SDK_INT >= 30) {
@@ -94,33 +110,44 @@ public final class SnapService extends Service {
                 if (config.mode == SnapConfig.VIDEO) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
                 startForeground(1, notification, types);
             } else startForeground(1, notification);
-            if (config.mode == SnapConfig.OFF || power.isInteractive() ||
+            if (config.mode == SnapConfig.OFF || !lockGuard.isLocked() ||
                     checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
                     (config.mode == SnapConfig.VIDEO && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)) {
+                trace.mark("start_rejected", "locked=" + lockGuard.isLocked() + " mode=" + config.mode +
+                        " cameraPermission=" + checkSelfPermission(Manifest.permission.CAMERA) +
+                        " microphonePermission=" + checkSelfPermission(Manifest.permission.RECORD_AUDIO));
                 SnapConfig.status(this, R.string.start_check);
-                stopSelf();
+                requestStop();
                 return START_NOT_STICKY;
             }
             if (engine != null) {
+                trace.mark("service_already_active", "closing=" + closing);
                 if (closing) restartAfterClose = true;
                 return START_NOT_STICKY;
             }
             if (isThermalConstrained()) {
+                trace.mark("start_rejected", "reason=thermal");
                 SnapConfig.status(this, R.string.start_hot);
-                stopSelf();
+                requestStop();
                 return START_NOT_STICKY;
             }
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CameraSnap:Capture");
             wakeLock.acquire(SnapConfig.MAX_SESSION_MS + 15_000);
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
+            filter.addAction("android.intent.action.USER_SWITCHED");
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(stopReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
             else registerReceiver(stopReceiver, filter);
             receiverRegistered = true;
             main.postDelayed(timeout, SnapConfig.MAX_SESSION_MS);
             activeMode = config.mode;
-            engine = new CaptureEngine(this, config, this::requestStop);
+            trace.mark("service_ready", "");
+            engine = new CaptureEngine(this, config, this::requestStop, trace);
             engine.start();
+            lockGuard.start();
         } catch (Exception e) {
+            trace.mark("service_failure", "error=" + e.getClass().getSimpleName());
             Log.e(HookEntry.TAG, "Capture start failed", e);
             SnapConfig.status(this, R.string.start_failed, AppText.error(e));
             requestStop();
@@ -128,7 +155,16 @@ public final class SnapService extends Service {
         return START_NOT_STICKY;
     }
 
+    private void finishSession() {
+        if (activeSession == 0) return;
+        SnapConfig.prefs(this).edit().putLong("finished_session", activeSession).apply();
+        activeSession = 0;
+        getContentResolver().notifyChange(SnapConfig.URI, null);
+    }
+
     private void requestStop() {
+        lockGuard.stop();
+        finishSession();
         restartAfterClose = false;
         if (engine == null) { stopSelf(); return; }
         if (closing) return;
@@ -142,7 +178,8 @@ public final class SnapService extends Service {
                 restartAfterClose = false;
                 if (receiverRegistered) { unregisterReceiver(stopReceiver); receiverRegistered = false; }
                 if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
-                onStartCommand(new Intent(SnapConfig.ACTION_START), 0, 0);
+                onStartCommand(new Intent(SnapConfig.ACTION_START).putExtra("capture_session", activeSession)
+                        .putExtra(CaptureTrace.START_ELAPSED, activeOriginElapsed), 0, 0);
             } else stopSelf();
         });
     }
@@ -153,6 +190,8 @@ public final class SnapService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (lockGuard != null) lockGuard.stop();
+        finishSession();
         main.removeCallbacks(timeout);
         if (engine != null) engine.close();
         if (thermalRegistered) {

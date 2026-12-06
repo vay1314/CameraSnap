@@ -46,13 +46,20 @@ import java.util.concurrent.Executors
 private data class CameraOption(val id: String, val label: String)
 private data class PhotoCapabilities(
     val cameras: List<CameraOption>, val formats: List<String>,
-    val sizes: List<PhotoOptions.Resolution>, val format: String, val size: String
+    val sizes: List<PhotoOptions.Resolution>, val format: String, val size: String,
+    val videoSizes: List<PhotoOptions.Resolution>,
+    val videoRates: Map<String, List<VideoOptions.FrameRate>>
 )
 
 class SettingsActivity : ComponentActivity() {
     private var mode by mutableIntStateOf(SnapConfig.OFF)
     private var cameraId by mutableStateOf("")
     private var photoFormat by mutableStateOf(PhotoOptions.JPEG)
+    private var shortcut by mutableIntStateOf(SnapConfig.HOLD_DOWN)
+    private var videoFps by mutableIntStateOf(VideoOptions.DEFAULT_FPS)
+    private var videoRates by mutableStateOf(emptyMap<String, List<VideoOptions.FrameRate>>())
+    private var videoSize by mutableStateOf("")
+    private var videoSizes by mutableStateOf(emptyList<PhotoOptions.Resolution>())
     private var photoSize by mutableStateOf("")
     private var photoVibration by mutableIntStateOf(PhotoFeedback.EVERY)
     private var photoFormats by mutableStateOf(listOf(PhotoOptions.JPEG))
@@ -212,79 +219,122 @@ class SettingsActivity : ComponentActivity() {
                                 val option = cameras[index]
                                 SnapConfig.prefs(this@SettingsActivity).edit {
                                     putString("camera_id", option.id)
-                                    if (option.id != cameraId) putString("photo_size", "")
+                                    if (option.id != cameraId) {
+                                        putString("photo_size", "")
+                                        putString("video_size", "")
+                                    }
                                 }
                                 notifyConfigChanged()
                                 refreshState()
                                 loadCameras()
                             }
                         )
-                        WindowDropdownPreference(
-                            title = getString(R.string.photo_format),
-                            summary = if (photoOptionsBusy) getString(R.string.loading_camera) else photoOptionsError ?:
-                                if (PhotoOptions.HEIC !in photoFormats) getString(R.string.jpeg_only) else null,
-                            entry = DropdownEntry(photoFormats.map { format ->
-                                DropdownItem(
-                                    text = if (format == PhotoOptions.HEIC) getString(R.string.heic_format) else "JPG",
-                                    summary = if (format == PhotoOptions.HEIC) getString(R.string.heic_hint) else null,
-                                    selected = format == photoFormat,
-                                    onClick = {
-                                        SnapConfig.prefs(this@SettingsActivity).edit {
-                                            putString("photo_format", format)
-                                            if (format != photoFormat) putString("photo_size", "")
+                        if (mode == SnapConfig.PHOTO) {
+                            WindowDropdownPreference(
+                                title = getString(R.string.photo_format),
+                                summary = if (photoOptionsBusy) getString(R.string.loading_camera) else photoOptionsError ?:
+                                    if (PhotoOptions.HEIC !in photoFormats) getString(R.string.jpeg_only) else null,
+                                entry = DropdownEntry(photoFormats.map { format ->
+                                    DropdownItem(
+                                        text = if (format == PhotoOptions.HEIC) getString(R.string.heic_format) else "JPG",
+                                        summary = if (format == PhotoOptions.HEIC) getString(R.string.heic_hint) else null,
+                                        selected = format == photoFormat,
+                                        onClick = {
+                                            SnapConfig.prefs(this@SettingsActivity).edit {
+                                                putString("photo_format", format)
+                                                if (format != photoFormat) putString("photo_size", "")
+                                            }
+                                            notifyConfigChanged()
+                                            refreshState()
+                                            loadCameras()
                                         }
-                                        notifyConfigChanged()
-                                        refreshState()
-                                        loadCameras()
+                                    )
+                                }),
+                                enabled = !photoOptionsBusy && photoOptionsError == null
+                            )
+                            val locale = resources.configuration.locales[0]
+                            val automatic = remember(photoSizes, locale) {
+                                runCatching { PhotoOptions.choose(photoSizes, "").label(locale) }.getOrNull()
+                            }
+                            WindowDropdownPreference(
+                                title = getString(R.string.photo_resolution),
+                                summary = if (photoOptionsBusy) getString(R.string.loading_camera) else photoOptionsError ?:
+                                    if (photoSize.isEmpty()) automatic ?: getString(R.string.auto_size_hint) else null,
+                                entry = DropdownEntry(
+                                    listOf(DropdownItem(
+                                        text = getString(R.string.automatic),
+                                        summary = automatic ?: getString(R.string.auto_size_hint),
+                                        selected = photoSize.isEmpty(),
+                                        onClick = { savePhotoSize("") }
+                                    )) + photoSizes.map { size ->
+                                        DropdownItem(
+                                            text = size.label(locale),
+                                            summary = if (size.pixels() > 20_000_000) getString(R.string.high_resolution_hint) else null,
+                                            selected = photoSize == size.key(),
+                                            onClick = { savePhotoSize(size.key()) }
+                                        )
                                     }
-                                )
-                            }),
-                            enabled = !photoOptionsBusy && photoOptionsError == null
-                        )
-                        val locale = resources.configuration.locales[0]
-                        val automatic = remember(photoSizes, locale) {
-                            runCatching { PhotoOptions.choose(photoSizes, "").label(locale) }.getOrNull()
+                                ),
+                                maxHeight = 420.dp,
+                                enabled = !photoOptionsBusy && photoOptionsError == null && photoSizes.isNotEmpty()
+                            )
+                            val vibrationOptions = listOf(
+                                Triple(PhotoFeedback.EVERY, R.string.vibration_every, R.string.vibration_every_hint),
+                                Triple(PhotoFeedback.FIRST, R.string.vibration_first, R.string.vibration_first_hint),
+                                Triple(PhotoFeedback.OFF, R.string.vibration_off, R.string.vibration_off_hint)
+                            )
+                            WindowDropdownPreference(
+                                title = getString(R.string.photo_vibration),
+                                entry = DropdownEntry(vibrationOptions.map { (value, label, hint) ->
+                                    DropdownItem(
+                                        text = getString(label), summary = getString(hint),
+                                        selected = photoVibration == value,
+                                        onClick = {
+                                            SnapConfig.prefs(this@SettingsActivity).edit { putInt("photo_vibration", value) }
+                                            notifyConfigChanged()
+                                            refreshState()
+                                        }
+                                    )
+                                })
+                            )
+                        }
+                        if (mode == SnapConfig.VIDEO) {
+                            WindowDropdownPreference(
+                                title = getString(R.string.video_resolution),
+                                summary = if (photoOptionsBusy) getString(R.string.loading_camera) else photoOptionsError,
+                                entry = DropdownEntry(videoSizes.map { size ->
+                                    DropdownItem(
+                                        text = VideoOptions.label(size),
+                                        selected = videoSize == size.key(),
+                                        onClick = { saveVideoSize(size.key()) }
+                                    )
+                                }),
+                                maxHeight = 420.dp,
+                                enabled = !photoOptionsBusy && photoOptionsError == null && videoSizes.isNotEmpty()
+                            )
+                            val rates = videoRates[videoSize].orEmpty()
+                            WindowDropdownPreference(
+                                title = getString(R.string.video_frame_rate),
+                                summary = if (photoOptionsBusy) getString(R.string.loading_camera) else photoOptionsError ?:
+                                    getString(R.string.video_frame_rate_hint),
+                                items = rates.map { getString(R.string.video_fps_value, it.maximum) },
+                                selectedIndex = rates.indexOfFirst { it.maximum == videoFps },
+                                onSelectedIndexChange = { index -> saveVideoFps(rates[index].maximum) },
+                                enabled = !photoOptionsBusy && photoOptionsError == null && rates.isNotEmpty()
+                            )
                         }
                         WindowDropdownPreference(
-                            title = getString(R.string.photo_resolution),
-                            summary = if (photoOptionsBusy) getString(R.string.loading_camera) else photoOptionsError ?:
-                                if (photoSize.isEmpty()) automatic ?: getString(R.string.auto_size_hint) else null,
-                            entry = DropdownEntry(
-                                listOf(DropdownItem(
-                                    text = getString(R.string.automatic),
-                                    summary = automatic ?: getString(R.string.auto_size_hint),
-                                    selected = photoSize.isEmpty(),
-                                    onClick = { savePhotoSize("") }
-                                )) + photoSizes.map { size ->
-                                    DropdownItem(
-                                        text = size.label(locale),
-                                        summary = if (size.pixels() > 20_000_000) getString(R.string.high_resolution_hint) else null,
-                                        selected = photoSize == size.key(),
-                                        onClick = { savePhotoSize(size.key()) }
-                                    )
-                                }
-                            ),
-                            maxHeight = 420.dp,
-                            enabled = !photoOptionsBusy && photoOptionsError == null && photoSizes.isNotEmpty()
-                        )
-                        val vibrationOptions = listOf(
-                            Triple(PhotoFeedback.EVERY, R.string.vibration_every, R.string.vibration_every_hint),
-                            Triple(PhotoFeedback.FIRST, R.string.vibration_first, R.string.vibration_first_hint),
-                            Triple(PhotoFeedback.OFF, R.string.vibration_off, R.string.vibration_off_hint)
-                        )
-                        WindowDropdownPreference(
-                            title = getString(R.string.photo_vibration),
-                            entry = DropdownEntry(vibrationOptions.map { (value, label, hint) ->
+                            title = getString(R.string.shortcut),
+                            entry = DropdownEntry(listOf(
                                 DropdownItem(
-                                    text = getString(label), summary = getString(hint),
-                                    selected = photoVibration == value,
-                                    onClick = {
-                                        SnapConfig.prefs(this@SettingsActivity).edit { putInt("photo_vibration", value) }
-                                        notifyConfigChanged()
-                                        refreshState()
-                                    }
+                                    text = getString(R.string.shortcut_down), summary = getString(R.string.shortcut_down_hint),
+                                    selected = shortcut == SnapConfig.HOLD_DOWN, onClick = { saveShortcut(SnapConfig.HOLD_DOWN) }
+                                ),
+                                DropdownItem(
+                                    text = getString(R.string.shortcut_up), summary = getString(R.string.shortcut_up_hint),
+                                    selected = shortcut == SnapConfig.TOGGLE_UP, onClick = { saveShortcut(SnapConfig.TOGGLE_UP) }
                                 )
-                            })
+                            ))
                         )
                         BasicComponent(
                             title = getString(R.string.save_folder), summary = destination,
@@ -355,6 +405,7 @@ class SettingsActivity : ComponentActivity() {
         SnapConfig.prefs(this).edit { putInt("mode", value) }
         notifyConfigChanged()
         refreshState()
+        loadCameras()
     }
 
     private fun requestStop() {
@@ -371,6 +422,29 @@ class SettingsActivity : ComponentActivity() {
             Log.w(HookEntry.TAG, "Cannot open project homepage", e)
             toast(getString(R.string.project_open_failed))
         }
+    }
+
+    private fun saveShortcut(value: Int) {
+        requestStop()
+        SnapConfig.prefs(this).edit { putInt("shortcut", value) }
+        notifyConfigChanged()
+        refreshState()
+    }
+
+    private fun saveVideoFps(value: Int) {
+        SnapConfig.prefs(this).edit { putInt("video_fps", value) }
+        notifyConfigChanged()
+        refreshState()
+    }
+
+    private fun saveVideoSize(value: String) {
+        val fps = videoRates[value]?.let { VideoOptions.chooseRate(it, videoFps).maximum } ?: VideoOptions.DEFAULT_FPS
+        SnapConfig.prefs(this).edit {
+            putString("video_size", value)
+            putInt("video_fps", fps)
+        }
+        notifyConfigChanged()
+        refreshState()
     }
 
     private fun savePhotoSize(value: String) {
@@ -418,6 +492,9 @@ class SettingsActivity : ComponentActivity() {
         mode = config.mode
         cameraId = config.cameraId
         photoFormat = config.photoFormat
+        shortcut = config.shortcut
+        videoFps = config.videoFps
+        videoSize = config.videoSize
         photoSize = config.photoSize
         photoVibration = config.photoVibration
         destination = config.destinationText().render(this)
@@ -450,15 +527,19 @@ class SettingsActivity : ComponentActivity() {
                     options += CameraOption(id, "$facing · $id")
                 }
                 val id = PhotoOptions.cameraId(manager, config.cameraId)
-                val map = manager.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                val jpeg = PhotoOptions.supported(map, PhotoOptions.JPEG)
-                val heic = PhotoOptions.supported(map, PhotoOptions.HEIC)
-                check(jpeg.isNotEmpty()) { getString(R.string.no_jpeg) }
+                val characteristics = manager.getCameraCharacteristics(id)
+                val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                val jpeg = if (config.mode == SnapConfig.VIDEO) emptyList() else PhotoOptions.supported(map, PhotoOptions.JPEG)
+                val heic = if (config.mode == SnapConfig.VIDEO) emptyList() else PhotoOptions.supported(map, PhotoOptions.HEIC)
+                if (config.mode != SnapConfig.VIDEO) check(jpeg.isNotEmpty()) { getString(R.string.no_jpeg) }
+                val video = if (config.mode == SnapConfig.VIDEO) VideoOptions.supported(characteristics) else emptyList()
+                if (config.mode == SnapConfig.VIDEO) check(video.isNotEmpty()) { getString(R.string.no_compatible_video) }
                 val formats = if (heic.isEmpty()) listOf(PhotoOptions.JPEG) else listOf(PhotoOptions.JPEG, PhotoOptions.HEIC)
                 val format = if (config.photoFormat in formats) config.photoFormat else PhotoOptions.JPEG
                 val sizes = if (format == PhotoOptions.HEIC) heic else jpeg
                 val size = config.photoSize.takeIf { key -> sizes.any { it.key() == key } } ?: ""
-                PhotoCapabilities(options, formats, sizes, format, size)
+                PhotoCapabilities(options, formats, sizes, format, size, video,
+                    video.associate { it.key() to VideoOptions.frameRates(characteristics, it) })
             }
             runOnUiThread {
                 if (!isDestroyed && !isFinishing && request == capabilityRequest) {
@@ -467,7 +548,17 @@ class SettingsActivity : ComponentActivity() {
                         cameras = loaded.cameras
                         photoFormats = loaded.formats
                         photoSizes = loaded.sizes
-                        if (loaded.format != config.photoFormat || loaded.size != config.photoSize) {
+                        videoSizes = loaded.videoSizes
+                        videoRates = loaded.videoRates
+                        if (config.mode == SnapConfig.VIDEO && loaded.videoSizes.none { it.key() == videoSize }) {
+                            runCatching { VideoOptions.choose(loaded.videoSizes, videoSize) }.getOrNull()?.let {
+                                saveVideoSize(it.key())
+                            }
+                        } else if (config.mode == SnapConfig.VIDEO) {
+                            val fps = VideoOptions.chooseRate(loaded.videoRates.getValue(videoSize), videoFps).maximum
+                            if (fps != videoFps) saveVideoFps(fps)
+                        }
+                        if (config.mode != SnapConfig.VIDEO && (loaded.format != config.photoFormat || loaded.size != config.photoSize)) {
                             SnapConfig.prefs(this).edit {
                                 putString("photo_format", loaded.format)
                                 putString("photo_size", loaded.size)
@@ -478,6 +569,8 @@ class SettingsActivity : ComponentActivity() {
                     }, onFailure = { error ->
                         cameras = options
                         photoSizes = emptyList()
+                        videoSizes = emptyList()
+                        videoRates = emptyMap()
                         photoOptionsError = getString(R.string.camera_read_failed, AppText.error(error).render(this))
                         Log.w(HookEntry.TAG, "Cannot enumerate camera photo capabilities", error)
                     })

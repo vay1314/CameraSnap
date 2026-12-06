@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">CameraSnap</string>
-    <string name="xposed_desc">Die Leiser-Taste gedrückt halten, um bei ausgeschaltetem Display Fotos oder Videos aufzunehmen.</string>
+    <string name="xposed_desc">Fotos und Videos bei gesperrtem Gerät über eine wählbare Lautstärketaste aufnehmen, bei ein- oder ausgeschaltetem Display.</string>
     <string name="text_join">%1$s\n%2$s</string>
     <string name="error_detail">%1$s · %2$s</string>
     <string name="system_connection">Verbindung zum System</string>
@@ -9,9 +9,9 @@
     <string name="mode_off">Aus</string>
     <string name="mode_off_summary">Die gewohnte Systemfunktion der Lautstärketaste beibehalten.</string>
     <string name="mode_photo">Serienaufnahme</string>
-    <string name="mode_photo_summary">Bis zu 100 Fotos pro Serie bei ausgeschaltetem Display.</string>
+    <string name="mode_photo_summary">Bis zu 100 Fotos pro Serie bei gesperrtem Gerät.</string>
     <string name="mode_video">Videoaufnahme</string>
-    <string name="mode_video_summary">Video mit Ton bei ausgeschaltetem Display. Kurze Vibration beim Starten und Stoppen.</string>
+    <string name="mode_video_summary">Video mit Ton bei gesperrtem Gerät. Kurze Vibration beim Starten und Stoppen.</string>
     <string name="capture_settings">Aufnahmeeinstellungen</string>
     <string name="camera">Kamera</string>
     <string name="camera_auto">Automatisch (Rückkamera)</string>
@@ -45,7 +45,7 @@
     <string name="hide_icon">App-Symbol ausblenden</string>
     <string name="hide_icon_summary">Auch mit ausgeblendetem Symbol lässt sich CameraSnap über die Kameraeinstellungen öffnen. Diesen Schalter deaktivieren, um das Symbol wieder einzublenden.</string>
     <string name="how_to_use">Bedienung</string>
-    <string name="how_to_use_summary">Bei ausgeschaltetem Display die Leiser-Taste gedrückt halten, um die Aufnahme zu starten. Zum Beenden loslassen. Das Einschalten des Displays oder ein Druck auf die Ein/Aus- oder Lauter-Taste beendet die Aufnahme ebenfalls. Maximale Dauer: 1 Stunde.</string>
+    <string name="how_to_use_summary">Bei gesperrtem Gerät die gewählte Aufnahmetaste verwenden, bei ein- oder ausgeschaltetem Display. Leiser: zum Aufnehmen gedrückt halten, zum Beenden loslassen. Lauter: mindestens 1 Sekunde halten, um zu starten, und erneut mindestens 1 Sekunde halten, um zu stoppen. Beim Loslassen läuft die Aufnahme weiter. Entsperren oder ein Druck auf die Ein/Aus-Taste oder die andere Lautstärketaste beendet die Aufnahme. Das bloße Ein- oder Ausschalten des Displays beendet sie nicht. Maximale Dauer: 1 Stunde.</string>
     <string name="first_use">Erste Schritte</string>
     <string name="first_use_summary">CameraSnap in LSPosed für die Kamera-App und das System-Framework aktivieren und das Smartphone neu starten. Für Fotos wird Kamerazugriff benötigt, für Videos zusätzlich Mikrofonzugriff.</string>
     <string name="folder_missing">Der ausgewählte Ordner existiert nicht.</string>
@@ -70,14 +70,14 @@
     <string name="selected_folder">Ausgewählter Ordner</string>
     <string name="selected_folder_name">Ausgewählter Ordner: %1$s</string>
     <string name="plain_text">%1$s</string>
-    <string name="module_settings_summary">Einstellungen für Aufnahmen bei ausgeschaltetem Display.</string>
-    <string name="notification_channel">Aufnahmen bei ausgeschaltetem Display</string>
+    <string name="module_settings_summary">Einstellungen für Aufnahmen bei gesperrtem Gerät.</string>
+    <string name="notification_channel">Aufnahmen bei gesperrtem Gerät</string>
     <string name="notification_photo">Serienaufnahme läuft</string>
     <string name="notification_video">Videoaufnahme läuft</string>
     <string name="notification_stop_hint">Leiser-Taste loslassen oder auf „Stopp“ tippen.</string>
     <string name="stop">Stopp</string>
     <string name="thermal_stop">Aufnahme wegen Überhitzung beendet.</string>
-    <string name="start_check">Die Aufnahme wurde nicht gestartet. Einen Aufnahmemodus wählen, die erforderlichen Berechtigungen erteilen und das Display ausschalten.</string>
+    <string name="start_check">Die Aufnahme wurde nicht gestartet. Einen Aufnahmemodus wählen, die erforderlichen Berechtigungen erteilen und sicherstellen, dass das Gerät gesperrt ist.</string>
     <string name="start_hot">Die Aufnahme wurde nicht gestartet. Das Gerät erst abkühlen lassen.</string>
     <string name="start_failed">Aufnahme konnte nicht gestartet werden: %1$s</string>
     <string name="photo_timeout">Zeitüberschreitung beim Warten auf ein Foto.</string>
@@ -128,4 +128,18 @@
     <string name="language_ru">Русский</string>
     <string name="other_settings">Sonstiges</string>
     <string name="project_address">Projektseite</string>
+    <string name="video_resolution">Videoauflösung</string>
+    <string name="video_frame_rate_hint">Die verfügbaren Bildraten hängen von Kamera und Auflösung ab. Der tatsächliche Durchschnitt wird nach der Aufnahme angezeigt.</string>
+    <string name="shortcut">Aufnahmetaste</string>
+    <string name="shortcut_down">Leiser-Taste gedrückt halten</string>
+    <string name="shortcut_down_hint">Bei gesperrtem Gerät zum Aufnehmen gedrückt halten und zum Beenden loslassen. Funktioniert bei ein- oder ausgeschaltetem Display.</string>
+    <string name="shortcut_up">Lauter-Taste 1 Sekunde halten</string>
+    <string name="shortcut_up_hint">Bei gesperrtem Gerät mindestens 1 Sekunde halten, um zu starten. Zum Beenden erneut mindestens 1 Sekunde halten. Beim Loslassen läuft die Aufnahme weiter. Funktioniert bei ein- oder ausgeschaltetem Display.</string>
+    <string name="notification_stop_toggle">Lauter-Taste erneut 1 Sekunde halten oder auf „Stopp“ tippen.</string>
+    <string name="video_recording_toggle">Videoaufnahme läuft. Zum Beenden die Lauter-Taste erneut 1 Sekunde halten.</string>
+    <string name="video_frame_rate">Videobildrate</string>
+    <string name="video_fps_value">%1$d Bilder/s</string>
+    <string name="video_fps_result">Ziel: %1$d Bilder/s · Tatsächlicher Durchschnitt: %2$.1f Bilder/s</string>
+    <string name="video_fps_unavailable">Ziel: %1$d Bilder/s · Tatsächliche Bildrate nicht ermittelbar</string>
+    <string name="video_resolution_fallback">Automatisch auf %1$s zurückgestuft.</string>
 </resources>

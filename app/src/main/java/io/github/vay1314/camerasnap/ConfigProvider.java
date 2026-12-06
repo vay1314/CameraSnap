@@ -17,14 +17,26 @@ public final class ConfigProvider extends ContentProvider {
         if (!isTrustedCaller(uid, Process.myUid())) {
             throw new SecurityException("Only the module and system may access configuration");
         }
-        if ("get".equals(method)) return SnapConfig.read(getContext()).toBundle();
+        if ("get".equals(method)) {
+            Bundle state = SnapConfig.read(getContext()).toBundle();
+            state.putLong("finished_session", SnapConfig.prefs(getContext()).getLong("finished_session", 0));
+            if (system && arg != null) {
+                try { recordConnection(arg); }
+                catch (RuntimeException e) { android.util.Log.w(HookEntry.TAG, "Cannot record system connection", e); }
+            }
+            return state;
+        }
         if ("system_ready".equals(method) && system) {
-            SnapConfig.prefs(getContext()).edit()
-                    .putLong("system_ready_at", System.currentTimeMillis())
-                    .putString("system_hook", arg == null ? "" : arg).apply();
+            recordConnection(arg);
             return Bundle.EMPTY;
         }
         throw new IllegalArgumentException("Unknown operation: " + method);
+    }
+
+    private void recordConnection(String description) {
+        SnapConfig.prefs(getContext()).edit()
+                .putLong("system_ready_at", System.currentTimeMillis())
+                .putString("system_hook", description == null ? "" : description).apply();
     }
 
     static boolean isTrustedCaller(int uid, int moduleUid) {

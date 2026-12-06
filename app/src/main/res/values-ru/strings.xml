@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">CameraSnap</string>
-    <string name="xposed_desc">Снимайте фото и видео, удерживая кнопку уменьшения громкости при выключенном экране.</string>
+    <string name="xposed_desc">Снимайте фото и видео на заблокированном телефоне с помощью выбранной кнопки громкости. Экран может быть включён или выключен.</string>
     <string name="text_join">%1$s\n%2$s</string>
     <string name="error_detail">%1$s · %2$s</string>
     <string name="system_connection">Связь с системой</string>
@@ -9,9 +9,9 @@
     <string name="mode_off">Выключено</string>
     <string name="mode_off_summary">Сохранить обычное действие кнопки громкости.</string>
     <string name="mode_photo">Серийная съёмка</string>
-    <string name="mode_photo_summary">До 100 фотографий за серию при выключенном экране.</string>
+    <string name="mode_photo_summary">До 100 фотографий за серию при заблокированном телефоне.</string>
     <string name="mode_video">Видеозапись</string>
-    <string name="mode_video_summary">Видео со звуком при выключенном экране. Вибрация в начале и конце записи.</string>
+    <string name="mode_video_summary">Видео со звуком при заблокированном телефоне. Вибрация в начале и конце записи.</string>
     <string name="capture_settings">Настройки съёмки</string>
     <string name="camera">Камера</string>
     <string name="camera_auto">Автовыбор задней камеры</string>
@@ -45,7 +45,7 @@
     <string name="hide_icon">Скрыть значок приложения</string>
     <string name="hide_icon_summary">После скрытия значка CameraSnap можно открыть из настроек камеры. Отключите этот параметр, чтобы вернуть значок.</string>
     <string name="how_to_use">Как пользоваться</string>
-    <string name="how_to_use_summary">При выключенном экране удерживайте кнопку уменьшения громкости, чтобы начать съёмку. Отпустите её, чтобы остановить. Съёмка также прекращается при включении экрана или нажатии кнопки питания либо увеличения громкости. Максимальная длительность — 1 час.</string>
+    <string name="how_to_use_summary">Используйте выбранную кнопку, пока телефон заблокирован. Экран может быть включён или выключен. Уменьшение громкости: удерживайте для съёмки, отпустите для остановки. Увеличение громкости: удерживайте не менее 1 секунды для начала и ещё раз не менее 1 секунды для остановки. После отпускания съёмка продолжается. Разблокировка, нажатие кнопки питания или другой кнопки громкости останавливает съёмку. Само по себе включение или выключение экрана её не останавливает. Максимальная длительность — 1 час.</string>
     <string name="first_use">Первый запуск</string>
     <string name="first_use_summary">Включите CameraSnap в LSPosed, отметьте приложение камеры и «Системный фреймворк», затем перезагрузите телефон. Для фото нужен доступ к камере, для видео — также к микрофону.</string>
     <string name="folder_missing">Выбранная папка не существует.</string>
@@ -70,14 +70,14 @@
     <string name="selected_folder">Выбранная папка</string>
     <string name="selected_folder_name">Выбранная папка: %1$s</string>
     <string name="plain_text">%1$s</string>
-    <string name="module_settings_summary">Настройки съёмки при выключенном экране.</string>
-    <string name="notification_channel">Съёмка с выключенным экраном</string>
+    <string name="module_settings_summary">Настройки фото и видео при заблокированном телефоне.</string>
+    <string name="notification_channel">Съёмка при блокировке</string>
     <string name="notification_photo">Идёт серийная съёмка</string>
     <string name="notification_video">Идёт запись видео</string>
     <string name="notification_stop_hint">Отпустите кнопку уменьшения громкости или нажмите «Стоп».</string>
     <string name="stop">Стоп</string>
     <string name="thermal_stop">Съёмка остановлена из-за перегрева устройства.</string>
-    <string name="start_check">Съёмка не началась. Выберите режим съёмки, предоставьте необходимые разрешения и выключите экран.</string>
+    <string name="start_check">Съёмка не началась. Выберите режим, предоставьте необходимые разрешения и убедитесь, что телефон заблокирован.</string>
     <string name="start_hot">Съёмка не началась. Дайте устройству остыть.</string>
     <string name="start_failed">Не удалось начать съёмку: %1$s</string>
     <string name="photo_timeout">Камера не вернула снимок за отведённое время.</string>
@@ -128,4 +128,18 @@
     <string name="language_ru">Русский</string>
     <string name="other_settings">Другое</string>
     <string name="project_address">Страница проекта</string>
+    <string name="video_resolution">Разрешение видео</string>
+    <string name="video_frame_rate_hint">Доступные значения зависят от камеры и разрешения. После записи отображается фактическая средняя частота кадров.</string>
+    <string name="shortcut">Кнопка съёмки</string>
+    <string name="shortcut_down">Удержание кнопки уменьшения громкости</string>
+    <string name="shortcut_down_hint">На заблокированном телефоне удерживайте кнопку для съёмки и отпустите для остановки. Экран может быть включён или выключен.</string>
+    <string name="shortcut_up">Удержание кнопки увеличения громкости 1 секунду</string>
+    <string name="shortcut_up_hint">На заблокированном телефоне удерживайте не менее 1 секунды для начала и ещё раз не менее 1 секунды для остановки. После отпускания съёмка продолжается. Экран может быть включён или выключен.</string>
+    <string name="notification_stop_toggle">Снова удерживайте кнопку увеличения громкости 1 секунду или нажмите «Стоп».</string>
+    <string name="video_recording_toggle">Идёт запись видео. Для остановки снова удерживайте кнопку увеличения громкости 1 секунду.</string>
+    <string name="video_frame_rate">Частота кадров видео</string>
+    <string name="video_fps_value">%1$d кадров/с</string>
+    <string name="video_fps_result">Задано: %1$d кадров/с · Фактическое среднее: %2$.1f кадров/с</string>
+    <string name="video_fps_unavailable">Задано: %1$d кадров/с · Не удалось определить фактическую частоту кадров</string>
+    <string name="video_resolution_fallback">Разрешение автоматически снижено до %1$s.</string>
 </resources>

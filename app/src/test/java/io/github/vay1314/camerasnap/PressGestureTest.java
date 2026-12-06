@@ -68,4 +68,63 @@ public class PressGestureTest {
         f.fire();
         assertEquals(1, f.starts);
     }
+
+    @Test public void toggleReleaseKeepsCaptureRunningUntilNextLongPress() {
+        Fixture f = new Fixture();
+        f.gesture.setToggle(true);
+        f.gesture.down(1000);
+        f.fire();
+        f.gesture.release();
+        assertEquals(1, f.starts);
+        assertEquals(0, f.stops);
+        f.gesture.down(1000);
+        f.fire();
+        f.gesture.release();
+        assertEquals(1, f.starts);
+        assertEquals(1, f.stops);
+    }
+
+    @Test public void shortTogglePressDoesNotStartOrStop() {
+        Fixture f = new Fixture();
+        f.gesture.setToggle(true);
+        f.gesture.down(1000);
+        f.gesture.release();
+        f.fire();
+        assertEquals(0, f.starts);
+        f.gesture.down(1000);
+        f.fire();
+        f.gesture.release();
+        f.gesture.down(1000);
+        f.gesture.release();
+        f.fire();
+        assertEquals(1, f.starts);
+        assertEquals(0, f.stops);
+    }
+
+    @Test public void repeatedDownCannotToggleTwiceDuringOneHold() {
+        Fixture f = new Fixture();
+        f.gesture.setToggle(true);
+        f.gesture.down(1000);
+        f.fire();
+        f.gesture.down(0);
+        f.fire();
+        assertEquals(1, f.starts);
+        assertEquals(0, f.stops);
+        assertEquals(1, f.scheduled);
+    }
+
+    @Test public void screenOnOrShortcutChangeStopsLatchedCapture() {
+        Fixture f = new Fixture();
+        f.gesture.setToggle(true);
+        f.gesture.down(1000);
+        f.fire();
+        f.gesture.release();
+        f.gesture.setToggle(false);
+        f.gesture.cancel();
+        assertEquals(1, f.stops);
+        f.gesture.down(500);
+        f.fire();
+        f.gesture.release();
+        assertEquals(2, f.stops);
+    }
 }

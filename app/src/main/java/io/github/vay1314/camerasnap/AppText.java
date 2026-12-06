@@ -34,8 +34,12 @@ final class AppText {
 
     JSONObject encode(Context context) throws JSONException {
         JSONArray values = new JSONArray();
-        for (Object value : arguments)
-            values.put(value instanceof AppText ? ((AppText) value).encode(context) : value);
+        for (Object value : arguments) {
+            if (value instanceof AppText) values.put(((AppText) value).encode(context));
+            else if (value instanceof Double || value instanceof Float)
+                values.put(new JSONObject().put("decimal", ((Number) value).doubleValue()));
+            else values.put(value);
+        }
         return new JSONObject().put("key", context.getResources().getResourceEntryName(resource)).put("args", values);
     }
 
@@ -47,7 +51,10 @@ final class AppText {
         Object[] arguments = new Object[values.length()];
         for (int i = 0; i < arguments.length; i++) {
             Object value = values.get(i);
-            arguments[i] = value instanceof JSONObject ? decode(context, (JSONObject) value) : value;
+            if (value instanceof JSONObject) {
+                JSONObject object = (JSONObject) value;
+                arguments[i] = object.has("decimal") ? object.getDouble("decimal") : decode(context, object);
+            } else arguments[i] = value;
         }
         return of(resource, arguments);
     }

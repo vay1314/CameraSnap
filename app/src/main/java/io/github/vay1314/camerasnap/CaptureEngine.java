@@ -12,6 +12,9 @@ import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.StreamConfigurationMap;
+import android.hardware.camera2.params.SessionConfiguration;
+import android.hardware.camera2.params.OutputConfiguration;
+import android.util.Range;
 import android.media.Image;
 import android.media.ImageReader;
 import android.media.MediaRecorder;
@@ -54,19 +57,23 @@ final class CaptureEngine {
     private final Context context;
     private final SnapConfig config;
     private final Runnable finished;
+    private final CaptureTrace trace;
+    private final PhotoCaptureGate photoGate = new PhotoCaptureGate();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Runnable captureNext = this::awaitPhoto;
     private final Runnable focusTimeout = this::onFocusTimeout;
     private final Runnable photoTimeout = () -> fail(AppText.failure(R.string.photo_timeout));
     private final Runnable checkRecordingSpace = this::checkRecordingSpace;
-    private final Runnable startupTimeout = () -> fail(AppText.failure(R.string.camera_timeout));
+    private final Runnable startupTimeout = () -> {
+        Exception error = AppText.failure(R.string.camera_timeout);
+        if (!fallbackVideoSession(error)) fail(error);
+    };
     private CameraDevice device;
     private CameraCaptureSession session;
     private CameraCharacteristics characteristics;
     private ImageReader reader;
     private ImageReader previewReader;
-    private StreamConfigurationMap videoMap;
     private StreamConfigurationMap photoMap;
     private String photoFormat;
     private AppText photoNote;
@@ -78,6 +85,12 @@ final class CaptureEngine {
     private volatile boolean photoSaveFailed;
     private long lastPhotoRequestAt, readinessStarted;
     private MediaRecorder recorder;
+    private VideoOptions.FrameRate videoFrameRate;
+    private PhotoOptions.Resolution videoResolution;
+    private java.util.List<PhotoOptions.Resolution> videoSizes;
+    private boolean videoRetryEligible;
+    private AppText videoNote;
+    private int sessionGeneration;
     private ParcelFileDescriptor videoFile;
     private Uri videoUri;
     private volatile boolean recording, closed;
@@ -87,16 +100,19 @@ final class CaptureEngine {
     private volatile boolean spaceWarningLogged;
     private AppText stopReason;
     private long feedbackUntil;
-    private int photos, orientation;
+    private int photos, orientation, photoRequests, focusCycle;
+    private boolean firstPreviewTraced, firstPhotoSaved, releaseContinuousFocus;
     private OrientationEventListener orientationListener;
 
-    CaptureEngine(Context context, SnapConfig config, Runnable finished) {
+    CaptureEngine(Context context, SnapConfig config, Runnable finished, CaptureTrace trace) {
         this.context = context.getApplicationContext();
         this.config = config;
         this.finished = finished;
+        this.trace = trace;
     }
 
     void start() {
+        trace.mark("engine_start", "mode=" + config.mode);
         io.execute(() -> {
             try {
                 if (closed) return;
@@ -109,6 +125,7 @@ final class CaptureEngine {
 
     @SuppressLint("MissingPermission")
     private void openCamera() {
+        trace.mark("camera_setup", "");
         try {
             CameraManager manager = context.getSystemService(CameraManager.class);
             String id = PhotoOptions.cameraId(manager, config.cameraId);
@@ -121,8 +138,7 @@ final class CaptureEngine {
             if (orientationListener.canDetectOrientation()) orientationListener.enable();
             StreamConfigurationMap map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             if (map == null) throw AppText.failure(R.string.no_output);
-            if (config.mode == SnapConfig.VIDEO) videoMap = map;
-            else {
+            if (config.mode != SnapConfig.VIDEO) {
                 photoMap = map;
                 String format = config.photoFormat;
                 if (PhotoOptions.HEIC.equals(format) && PhotoOptions.supported(map, format).isEmpty()) {
@@ -138,10 +154,12 @@ final class CaptureEngine {
                 }
             }
             main.postDelayed(startupTimeout, 15_000);
+            trace.mark("camera_open_requested", "camera=" + id);
             manager.openCamera(id, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice camera) {
                     if (closed) { camera.close(); return; }
                     device = camera;
+                    trace.mark("camera_opened", "camera=" + camera.getId());
                     createSession();
                 }
                 @Override public void onDisconnected(CameraDevice camera) {
@@ -161,6 +179,8 @@ final class CaptureEngine {
         cleanup(() -> { if (previewReader != null) previewReader.close(); });
         reader = null;
         previewReader = null;
+        firstPreviewTraced = false;
+        releaseContinuousFocus = false;
         photoFormat = format;
         java.util.List<PhotoOptions.Resolution> sizes = PhotoOptions.supported(photoMap, format);
         String requested = photoUseRequestedSize ? config.photoSize : "";
@@ -206,16 +226,44 @@ final class CaptureEngine {
         return true;
     }
 
+    private boolean fallbackVideoSession(Exception reason) {
+        if (closed || recording || config.mode != SnapConfig.VIDEO || !videoRetryEligible || videoResolution == null)
+            return false;
+        PhotoOptions.Resolution next = VideoOptions.nextLower(videoSizes, videoResolution);
+        if (next == null) return false;
+        Log.w(HookEntry.TAG, "Video startup failed at " + videoResolution.key() + "; retrying " + next.key(), reason);
+        videoRetryEligible = false;
+        sessionGeneration++;
+        main.removeCallbacks(startupTimeout);
+        cleanup(() -> { if (session != null) session.close(); });
+        session = null;
+        cleanup(() -> { if (recorder != null) recorder.release(); });
+        recorder = null;
+        try { if (videoFile != null) videoFile.close(); }
+        catch (Exception e) { Log.w(HookEntry.TAG, "Cannot close failed video output", e); }
+        videoFile = null;
+        if (videoUri != null) deleteMedia(videoUri);
+        videoUri = null;
+        videoResolution = next;
+        videoNote = AppText.of(R.string.video_resolution_fallback, VideoOptions.label(next));
+        main.postDelayed(startupTimeout, 15_000);
+        main.post(() -> { if (!closed) createSession(); });
+        return true;
+    }
+
     private void createSession() {
+        int generation = ++sessionGeneration;
+        trace.mark("session_requested", "generation=" + generation + " mode=" + config.mode);
         try {
-            if (config.mode == SnapConfig.VIDEO) prepareVideo(videoMap);
+            if (config.mode == SnapConfig.VIDEO) prepareVideo();
             Surface output = config.mode == SnapConfig.VIDEO ? recorder.getSurface() : reader.getSurface();
             java.util.List<Surface> outputs = config.mode == SnapConfig.VIDEO ? Collections.singletonList(output) :
                     Arrays.asList(previewReader.getSurface(), output);
-            device.createCaptureSession(outputs, new CameraCaptureSession.StateCallback() {
+            CameraCaptureSession.StateCallback callback = new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession configured) {
-                    if (closed) { configured.close(); return; }
+                    if (closed || generation != sessionGeneration) { configured.close(); return; }
                     session = configured;
+                    trace.mark("session_ready", "generation=" + generation);
                     main.removeCallbacks(startupTimeout);
                     if (config.mode == SnapConfig.VIDEO) startVideo(output);
                     else {
@@ -227,11 +275,27 @@ final class CaptureEngine {
                             configured.setRepeatingRequest(preview.build(), new CameraCaptureSession.CaptureCallback() {
                                 @Override public void onCaptureCompleted(CameraCaptureSession captureSession,
                                         CaptureRequest request, TotalCaptureResult result) {
-                                    if (closed || !waitingForPhoto || SystemClock.uptimeMillis() < previewStarted + 200 ||
-                                            result.getFrameNumber() < minimumFocusFrame) return;
-                                    if (CaptureReadiness.ready(autofocusMode != CaptureRequest.CONTROL_AF_MODE_OFF,
-                                            result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE),
-                                            result.get(CaptureResult.CONTROL_AWB_STATE))) capturePhoto();
+                                    if (closed || generation != sessionGeneration || captureSession != session) return;
+                                    Integer af = result.get(CaptureResult.CONTROL_AF_STATE);
+                                    Integer ae = result.get(CaptureResult.CONTROL_AE_STATE);
+                                    Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE);
+                                    if (!firstPreviewTraced) {
+                                        firstPreviewTraced = true;
+                                        trace.mark("preview_first_result", "af=" + af + " ae=" + ae + " awb=" + awb);
+                                    }
+                                    if (!waitingForPhoto) return;
+                                    long now = SystemClock.uptimeMillis();
+                                    if (minimumFocusFrame == Long.MAX_VALUE && photoGate.triggerMarkerTimedOut(now)) {
+                                        minimumFocusFrame = 0;
+                                        Log.w(HookEntry.TAG, "Photo AF frame marker missing; evaluating fresh preview metadata");
+                                    }
+                                    if (result.getFrameNumber() < minimumFocusFrame) return;
+                                    PhotoCaptureGate.Decision decision = photoGate.update(now,
+                                            autofocusMode != CaptureRequest.CONTROL_AF_MODE_OFF, af, ae, awb);
+                                    if (decision == PhotoCaptureGate.Decision.REFOCUS) {
+                                        Log.i(HookEntry.TAG, "Photo focus retry: " + photoGate.states());
+                                        requestPhotoFocus();
+                                    } else if (decision != PhotoCaptureGate.Decision.WAIT) capturePhoto(decision);
                                 }
                             }, main);
                             main.post(captureNext);
@@ -240,13 +304,19 @@ final class CaptureEngine {
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession failed) {
                     failed.close();
-                    if (!closed) {
+                    if (!closed && generation == sessionGeneration) {
                         Exception error = AppText.failure(R.string.session_failed);
-                        if (!fallbackPhotoSession(error)) fail(error);
+                        if (!fallbackVideoSession(error) && !fallbackPhotoSession(error)) fail(error);
                     }
                 }
-            }, main);
-        } catch (Exception e) { if (!fallbackPhotoSession(e)) fail(e); }
+            };
+            if (config.mode == SnapConfig.VIDEO) {
+                SessionConfiguration configuration = new SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
+                        Collections.singletonList(new OutputConfiguration(output)), main::post, callback);
+                configuration.setSessionParameters(videoRequest(output).build());
+                device.createCaptureSession(configuration);
+            } else device.createCaptureSession(outputs, callback, main);
+        } catch (Exception e) { if (!fallbackVideoSession(e) && !fallbackPhotoSession(e)) fail(e); }
     }
 
     private void autoControls(CaptureRequest.Builder request) {
@@ -274,42 +344,78 @@ final class CaptureEngine {
         if (closed || photoSaveFailed || waitingForPhoto || photoInFlight || !photoPipeline.canCapture()) return;
         waitingForPhoto = true;
         readinessStarted = SystemClock.uptimeMillis();
-        minimumFocusFrame = autofocusMode == CaptureRequest.CONTROL_AF_MODE_AUTO ? Long.MAX_VALUE : 0;
-        main.postDelayed(focusTimeout, 3000);
-        if (autofocusMode == CaptureRequest.CONTROL_AF_MODE_AUTO) {
-            try {
-                CaptureRequest.Builder trigger = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-                trigger.addTarget(previewReader.getSurface());
-                autoControls(trigger);
-                trigger.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
-                session.capture(trigger.build(), null, main);
-                trigger.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START);
-                session.capture(trigger.build(), new CameraCaptureSession.CaptureCallback() {
-                    @Override public void onCaptureStarted(CameraCaptureSession captureSession,
-                            CaptureRequest request, long timestamp, long frameNumber) {
-                        if (!closed && waitingForPhoto) minimumFocusFrame = frameNumber;
-                    }
-                }, main);
-            } catch (Exception e) { fail(e); }
-        }
+        photoGate.reset(readinessStarted, previewStarted + 200);
+        focusCycle++;
+        minimumFocusFrame = 0;
+        main.postDelayed(focusTimeout, PhotoCaptureGate.MAX_WAIT_MS);
+        if (autofocusMode == CaptureRequest.CONTROL_AF_MODE_AUTO) requestPhotoFocus();
+    }
+
+    private void requestPhotoFocus() {
+        if (closed || !waitingForPhoto) return;
+        int cycle = ++focusCycle;
+        minimumFocusFrame = Long.MAX_VALUE;
+        if (autofocusMode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) releaseContinuousFocus = true;
+        try {
+            CaptureRequest.Builder trigger = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            trigger.addTarget(previewReader.getSurface());
+            autoControls(trigger);
+            trigger.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
+            session.capture(trigger.build(), null, main);
+            trigger.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START);
+            session.capture(trigger.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureStarted(CameraCaptureSession captureSession,
+                        CaptureRequest request, long timestamp, long frameNumber) {
+                    if (!closed && waitingForPhoto && cycle == focusCycle) minimumFocusFrame = frameNumber;
+                }
+                @Override public void onCaptureFailed(CameraCaptureSession captureSession, CaptureRequest request,
+                        android.hardware.camera2.CaptureFailure failure) {
+                    if (closed || !waitingForPhoto || cycle != focusCycle) return;
+                    minimumFocusFrame = 0;
+                    Log.w(HookEntry.TAG, "Photo AF trigger failed: reason=" + failure.getReason());
+                }
+                @Override public void onCaptureSequenceAborted(CameraCaptureSession captureSession, int sequenceId) {
+                    if (closed || !waitingForPhoto || cycle != focusCycle) return;
+                    minimumFocusFrame = 0;
+                    Log.w(HookEntry.TAG, "Photo AF trigger aborted");
+                }
+            }, main);
+        } catch (Exception e) { fail(e); }
+    }
+
+    private void resumeContinuousFocus() {
+        if (!releaseContinuousFocus || closed) return;
+        releaseContinuousFocus = false;
+        try {
+            CaptureRequest.Builder cancel = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            cancel.addTarget(previewReader.getSurface());
+            autoControls(cancel);
+            cancel.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
+            session.capture(cancel.build(), null, main);
+        } catch (Exception e) { Log.w(HookEntry.TAG, "Cannot resume continuous photo focus", e); }
     }
 
     private void onFocusTimeout() {
         if (waitingForPhoto && !closed) {
-            Log.w(HookEntry.TAG, "3A wait timed out; capturing with available settings");
-            capturePhoto();
+            Log.w(HookEntry.TAG, "Photo 3A deadline reached: " + photoGate.states() +
+                    " minimumFrame=" + minimumFocusFrame);
+            capturePhoto(PhotoCaptureGate.Decision.DEADLINE);
         }
     }
 
-    private void capturePhoto() {
+    private void capturePhoto(PhotoCaptureGate.Decision reason) {
         if (closed || photoSaveFailed) return;
         if (!waitingForPhoto || photoInFlight) return;
         waitingForPhoto = false;
         main.removeCallbacks(focusTimeout);
         if (!photoPipeline.beginCapture()) return;
         photoInFlight = true;
+        photoRequests++;
         lastPhotoRequestAt = SystemClock.uptimeMillis();
-        Log.d(HookEntry.TAG, "Photo 3A waitMs=" + (lastPhotoRequestAt - readinessStarted));
+        Log.d(HookEntry.TAG, "Photo 3A waitMs=" + (lastPhotoRequestAt - readinessStarted) +
+                " reason=" + reason + " " + photoGate.states());
+        if (photoRequests == 1) trace.mark("first_photo_requested", "3aMs=" +
+                (lastPhotoRequestAt - readinessStarted) + " reason=" + reason + " " + photoGate.states());
         main.postDelayed(photoTimeout, 15_000);
         try {
             CaptureRequest.Builder request = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
@@ -338,7 +444,10 @@ final class CaptureEngine {
         } catch (RuntimeException e) { if (!closed) fail(e); return; }
         catch (OutOfMemoryError e) { fail(AppText.failure(e, R.string.photo_memory)); return; }
         photoInFlight = false;
+        resumeContinuousFocus();
         main.removeCallbacks(photoTimeout);
+        if (photoRequests == 1) trace.mark("first_photo_encoded", "outputMs=" +
+                (SystemClock.uptimeMillis() - lastPhotoRequestAt) + " bytes=" + encoded.length);
         Log.d(HookEntry.TAG, "Photo outputMs=" + (SystemClock.uptimeMillis() - lastPhotoRequestAt) + ", bytes=" + encoded.length);
         long queuedAt = SystemClock.elapsedRealtime();
         io.execute(() -> {
@@ -357,6 +466,11 @@ final class CaptureEngine {
                     stream.write(encoded);
                 }
                 publish(uri);
+                if (!firstPhotoSaved) {
+                    firstPhotoSaved = true;
+                    trace.mark("first_photo_saved", "saveMs=" + (SystemClock.elapsedRealtime() - saveStarted) +
+                            " queueWaitMs=" + (saveStarted - queuedAt));
+                }
                 Log.d(HookEntry.TAG, "Photo saveMs=" + (SystemClock.elapsedRealtime() - saveStarted) +
                         ", queueWaitMs=" + (saveStarted - queuedAt));
                 main.post(() -> {
@@ -392,8 +506,16 @@ final class CaptureEngine {
             main.postDelayed(captureNext, Math.max(0, lastPhotoRequestAt + 200 - SystemClock.uptimeMillis()));
     }
 
-    private void prepareVideo(StreamConfigurationMap map) throws Exception {
-        Size size = chooseVideoSize(map.getOutputSizes(MediaRecorder.class));
+    private void prepareVideo() throws Exception {
+        videoRetryEligible = false;
+        if (videoSizes == null) videoSizes = VideoOptions.supported(characteristics);
+        if (videoResolution == null) {
+            videoResolution = VideoOptions.choose(videoSizes, config.videoSize);
+            if (VideoOptions.requestedPixels(config.videoSize) > videoResolution.pixels())
+                videoNote = AppText.of(R.string.video_resolution_fallback, VideoOptions.label(videoResolution));
+        }
+        PhotoOptions.Resolution size = videoResolution;
+        videoFrameRate = VideoOptions.chooseRate(VideoOptions.frameRates(characteristics, size), config.videoFps);
         videoUri = insertMedia(true);
         videoFile = context.getContentResolver().openFileDescriptor(videoUri, "w");
         if (videoFile == null) throw AppText.failure(R.string.video_create);
@@ -405,15 +527,16 @@ final class CaptureEngine {
                 throw AppText.failure(e, R.string.video_folder);
             }
         }
+        videoRetryEligible = true;
         recorder = new MediaRecorder();
         recorder.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);
         recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
         recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
         recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
         recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-        recorder.setVideoSize(size.getWidth(), size.getHeight());
-        recorder.setVideoFrameRate(30);
-        recorder.setVideoEncodingBitRate(10_000_000);
+        recorder.setVideoSize(size.width, size.height);
+        recorder.setVideoFrameRate(videoFrameRate.maximum);
+        recorder.setVideoEncodingBitRate(VideoOptions.recordingBitrate(size, videoFrameRate.maximum));
         recorder.setAudioEncodingBitRate(128_000);
         recorder.setAudioSamplingRate(44_100);
         recorder.setOrientationHint(rotation());
@@ -421,29 +544,42 @@ final class CaptureEngine {
         recorder.setMaxDuration((int) SnapConfig.MAX_SESSION_MS);
         long videoLimit = StoragePolicy.videoLimit(available);
         if (videoLimit > 0) recorder.setMaxFileSize(videoLimit);
-        recorder.setOnErrorListener((recorder, what, extra) -> fail(AppText.failure(R.string.video_error, what)));
-        recorder.setOnInfoListener((recorder, what, extra) -> {
+        recorder.setOnErrorListener((source, what, extra) -> {
+            if (closed || source != recorder) return;
+            Exception error = AppText.failure(R.string.video_error, what);
+            if (!fallbackVideoSession(error)) fail(error);
+        });
+        recorder.setOnInfoListener((source, what, extra) -> {
+            if (closed || source != recorder) return;
             if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) stop(AppText.of(R.string.video_time_limit));
             else if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) stop(AppText.of(R.string.video_size_limit));
         });
         recorder.prepare();
     }
 
+    private CaptureRequest.Builder videoRequest(Surface output) throws android.hardware.camera2.CameraAccessException {
+        CaptureRequest.Builder request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
+        request.addTarget(output);
+        autoControls(request);
+        request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<>(videoFrameRate.minimum, videoFrameRate.maximum));
+        return request;
+    }
+
     private void startVideo(Surface output) {
         try {
-            CaptureRequest.Builder request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
-            request.addTarget(output);
-            autoControls(request);
+            CaptureRequest.Builder request = videoRequest(output);
             session.setRepeatingRequest(request.build(), null, main);
             recorder.start();
             recording = true;
             main.postDelayed(checkRecordingSpace, 5000);
             vibrateShort("video_started");
-            SnapConfig.status(context, R.string.video_recording);
-        } catch (Exception e) { fail(e); }
+            SnapConfig.status(context, AppText.of(config.shortcut == SnapConfig.TOGGLE_UP ?
+                    R.string.video_recording_toggle : R.string.video_recording).then(videoNote));
+        } catch (Exception e) { if (!fallbackVideoSession(e)) fail(e); }
     }
 
     private void vibrateShort(String event) {
+        if ("photo_saved".equals(event) && photos == 1) trace.mark("first_photo_feedback_requested", "");
         try {
             Vibrator vibrator;
             if (Build.VERSION.SDK_INT >= 31) {
@@ -518,6 +654,8 @@ final class CaptureEngine {
 
     private void fail(Exception e) {
         if (closed) return;
+        trace.mark("capture_failure", "error=" + e.getClass().getSimpleName() +
+                " photoWaiting=" + waitingForPhoto + " photoInFlight=" + photoInFlight + " " + photoGate.states());
         Log.e(HookEntry.TAG, "Capture failed", e);
         stopReason = AppText.of(R.string.capture_failed, AppText.error(e));
         SnapConfig.status(context, stopReason);
@@ -526,6 +664,7 @@ final class CaptureEngine {
 
     void stop(AppText reason) {
         if (closed) return;
+        trace.mark("stop_requested", "reason=" + reason.render(context));
         stopReason = reason;
         SnapConfig.status(context, reason);
         finished.run();
@@ -572,6 +711,8 @@ final class CaptureEngine {
     void close(Runnable completed) {
         if (closed) return;
         closed = true;
+        trace.mark("engine_close", "photoRequests=" + photoRequests + " photosSaved=" + photos +
+                " recording=" + recording + " waitingForPhoto=" + waitingForPhoto);
         photoPipeline.stop();
         main.removeCallbacks(captureNext);
         main.removeCallbacks(startupTimeout);
@@ -604,8 +745,7 @@ final class CaptureEngine {
         }
         if (videoUri != null) {
             if (validVideo) {
-                try { publish(videoUri); report(AppText.of(R.string.video_saved, config.destinationText())); }
-                catch (RuntimeException e) { deleteMedia(videoUri); report(AppText.of(R.string.video_save_failed, AppText.error(e))); }
+                io.execute(this::finishVideo);
             } else deleteMedia(videoUri);
         }
 
@@ -614,17 +754,26 @@ final class CaptureEngine {
         io.shutdown();
     }
 
+    private void finishVideo() {
+        try { publish(videoUri); }
+        catch (RuntimeException e) {
+            deleteMedia(videoUri);
+            report(AppText.of(R.string.video_save_failed, AppText.error(e)));
+            return;
+        }
+        AppText saved = AppText.of(R.string.video_saved, config.destinationText()).then(videoNote);
+        double actual = Double.NaN;
+        try { actual = VideoFrameStats.measure(context, videoUri); }
+        catch (Exception e) { Log.w(HookEntry.TAG, "Cannot measure saved video frame rate", e); }
+        if (Double.isFinite(actual)) {
+            report(saved.then(AppText.of(R.string.video_fps_result, videoFrameRate.maximum, actual)));
+            Log.i(HookEntry.TAG, "Video FPS target=" + videoFrameRate.maximum + ", measured=" + actual);
+        } else report(saved.then(AppText.of(R.string.video_fps_unavailable, videoFrameRate.maximum)));
+    }
+
     private void cleanup(Runnable action) {
         try { action.run(); }
         catch (RuntimeException e) { Log.w(HookEntry.TAG, "Resource cleanup failed", e); }
-    }
-
-    static Size chooseVideoSize(Size[] sizes) {
-        if (sizes == null || sizes.length == 0) throw AppText.failure(R.string.no_video_size);
-        return Arrays.stream(sizes).filter(size -> size.getWidth() <= 1920 && size.getHeight() <= 1080 &&
-                        size.getWidth() % 2 == 0 && size.getHeight() % 2 == 0)
-                .max(Comparator.comparingLong(size -> (long) size.getWidth() * size.getHeight()))
-                .orElseThrow(() -> AppText.failure(R.string.no_compatible_video));
     }
 
     static Size choosePreviewSize(Size[] sizes) {

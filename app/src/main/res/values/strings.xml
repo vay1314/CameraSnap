@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">CameraSnap</string>
-    <string name="xposed_desc">Hold Volume Down with the screen off to take photos or record video.</string>
+    <string name="xposed_desc">Take photos or record video while the phone is locked, with the screen on or off, using a configurable volume-button shortcut.</string>
     <string name="text_join">%1$s\n%2$s</string>
     <string name="error_detail">%1$s · %2$s</string>
     <string name="system_connection">System connection</string>
@@ -8,10 +8,10 @@
     <string name="capture_mode">Capture mode</string>
     <string name="mode_off">Off</string>
     <string name="mode_off_summary">Use the default system action for the volume button.</string>
-    <string name="mode_photo">Screen-off photos</string>
-    <string name="mode_photo_summary">Take up to 100 photos per burst.</string>
-    <string name="mode_video">Screen-off video</string>
-    <string name="mode_video_summary">Record video with sound, with a short vibration when recording starts and stops.</string>
+    <string name="mode_photo">Photos while locked</string>
+    <string name="mode_photo_summary">Take up to 100 photos per burst while the phone is locked.</string>
+    <string name="mode_video">Video while locked</string>
+    <string name="mode_video_summary">Record video with sound while the phone is locked, with a short vibration when recording starts and stops.</string>
     <string name="capture_settings">Capture settings</string>
     <string name="camera">Camera</string>
     <string name="camera_auto">Automatic (rear camera)</string>
@@ -45,7 +45,7 @@
     <string name="hide_icon">Hide launcher icon</string>
     <string name="hide_icon_summary">Once hidden, CameraSnap can still be opened from the camera settings. Turn this off to show the icon again.</string>
     <string name="how_to_use">How to use</string>
-    <string name="how_to_use_summary">With the screen off, hold Volume Down to start capturing and release it to stop. Turning on the screen or pressing Power or Volume Up also stops capture. Maximum duration: 1 hour.</string>
+    <string name="how_to_use_summary">Use your selected shortcut while the phone is locked, with the screen on or off. Volume Down: hold to capture, release to stop. Volume Up: hold for at least 1 second to start, then hold again for at least 1 second to stop. Unlocking the phone, pressing Power or the other volume button stops capture. Turning the screen on or off alone does not stop it. Maximum duration: 1 hour.</string>
     <string name="first_use">Getting started</string>
     <string name="first_use_summary">Enable CameraSnap in LSPosed, add the camera app and System Framework to its scope, then restart your phone. Camera access is required; video recording also needs microphone access.</string>
     <string name="folder_missing">The selected folder does not exist.</string>
@@ -70,14 +70,14 @@
     <string name="selected_folder">Selected folder</string>
     <string name="selected_folder_name">Selected folder: %1$s</string>
     <string name="plain_text">%1$s</string>
-    <string name="module_settings_summary">Settings for screen-off photos and videos.</string>
-    <string name="notification_channel">Screen-off capture</string>
+    <string name="module_settings_summary">Settings for photos and videos while the phone is locked.</string>
+    <string name="notification_channel">Capture while locked</string>
     <string name="notification_photo">Taking photos</string>
     <string name="notification_video">Recording video</string>
     <string name="notification_stop_hint">Release Volume Down or tap Stop to finish.</string>
     <string name="stop">Stop</string>
     <string name="thermal_stop">Capture stopped because the device is too hot.</string>
-    <string name="start_check">Capture did not start. Select a capture mode, allow the required permissions and turn off the screen.</string>
+    <string name="start_check">Capture did not start. Select a capture mode, allow the required permissions and make sure the phone is locked.</string>
     <string name="start_hot">Capture did not start. Wait for the device to cool down.</string>
     <string name="start_failed">Could not start capture: %1$s</string>
     <string name="photo_timeout">The camera took too long to return a photo.</string>
@@ -128,4 +128,18 @@
     <string name="language_ru">Русский</string>
     <string name="other_settings">Other</string>
     <string name="project_address">Project page</string>
+    <string name="video_resolution">Video resolution</string>
+    <string name="video_frame_rate_hint">Options depend on the camera and resolution. The actual average is shown after recording.</string>
+    <string name="shortcut">Capture shortcut</string>
+    <string name="shortcut_down">Hold Volume Down</string>
+    <string name="shortcut_down_hint">While the phone is locked, hold to capture and release to stop, with the screen on or off.</string>
+    <string name="shortcut_up">Hold Volume Up for 1 second</string>
+    <string name="shortcut_up_hint">While the phone is locked, hold for at least 1 second to start; hold again for at least 1 second to stop. Releasing the button keeps capture running. Works with the screen on or off.</string>
+    <string name="notification_stop_toggle">Hold Volume Up for 1 second again, or tap Stop to finish.</string>
+    <string name="video_recording_toggle">Recording video. Hold Volume Up for 1 second again to stop.</string>
+    <string name="video_frame_rate">Video frame rate</string>
+    <string name="video_fps_value">%1$d fps</string>
+    <string name="video_fps_result">Target: %1$d fps · Actual average: %2$.1f fps</string>
+    <string name="video_fps_unavailable">Target: %1$d fps · Actual frame rate unavailable</string>
+    <string name="video_resolution_fallback">Automatically switched to %1$s.</string>
 </resources>
