@@ -23,6 +23,88 @@ public class CaptureLockGuardTest {
         }
     }
 
+    @Test public void serviceIsNotAcquiredDuringProbeConstruction() {
+        int[] acquisitions = {0};
+        CaptureLockGuard.RecoveringProbe probe = new CaptureLockGuard.RecoveringProbe(() -> {
+            acquisitions[0]++;
+            return () -> true;
+        }, error -> fail(error.toString()));
+        assertEquals(0, acquisitions[0]);
+        assertTrue(probe.getAsBoolean());
+        assertTrue(probe.getAsBoolean());
+        assertEquals(1, acquisitions[0]);
+    }
+
+    @Test public void missingBootServiceIsRetriedOnNextLockCheck() {
+        Fixture f = new Fixture();
+        int[] acquisitions = {0}, warnings = {0};
+        CaptureLockGuard.RecoveringProbe probe = new CaptureLockGuard.RecoveringProbe(() ->
+                ++acquisitions[0] == 1 ? null : () -> f.locked, error -> warnings[0]++);
+        CaptureLockGuard guard = new CaptureLockGuard(probe, f, () -> f.stops++);
+        assertFalse(guard.isLocked());
+        assertEquals("unknown", guard.state());
+        assertTrue(guard.isLocked());
+        assertEquals("locked", guard.state());
+        assertEquals(2, acquisitions[0]);
+        assertEquals(1, warnings[0]);
+        guard.start();
+        f.locked = false;
+        f.tick();
+        assertEquals(1, f.stops);
+        assertEquals("unlocked", guard.state());
+    }
+
+    @Test public void failedBootAcquisitionCanRecoverAfterMultipleChecks() {
+        Fixture f = new Fixture();
+        int[] acquisitions = {0};
+        CaptureLockGuard.RecoveringProbe probe = new CaptureLockGuard.RecoveringProbe(() -> {
+            if (++acquisitions[0] <= 3) throw new IllegalStateException("Service not published");
+            return () -> true;
+        }, error -> { });
+        CaptureLockGuard guard = new CaptureLockGuard(probe, f, () -> f.stops++);
+        for (int i = 0; i < 3; i++) assertFalse(guard.isLocked());
+        assertTrue(guard.isLocked());
+        assertEquals(4, acquisitions[0]);
+    }
+
+    @Test public void queryFailureDiscardsManagerAndReacquiresService() {
+        Fixture f = new Fixture();
+        int[] acquisitions = {0}, queries = {0};
+        CaptureLockGuard.RecoveringProbe probe = new CaptureLockGuard.RecoveringProbe(() -> {
+            if (++acquisitions[0] == 1) return () -> {
+                if (++queries[0] > 1) throw new IllegalStateException("Disconnected");
+                return true;
+            };
+            return () -> false;
+        }, error -> { });
+        CaptureLockGuard guard = new CaptureLockGuard(probe, f, () -> f.stops++);
+        assertTrue(guard.isLocked());
+        assertFalse(guard.isLocked());
+        assertEquals("unknown", guard.state());
+        assertFalse(guard.isLocked());
+        assertEquals("unlocked", guard.state());
+        assertEquals(2, acquisitions[0]);
+    }
+
+    @Test public void serviceLossStopsCaptureAndLaterLockedSessionCanStart() {
+        Fixture f = new Fixture();
+        boolean[] available = {true};
+        CaptureLockGuard.RecoveringProbe probe = new CaptureLockGuard.RecoveringProbe(() -> () -> {
+            if (!available[0]) throw new IllegalStateException("Service unavailable");
+            return true;
+        }, error -> { });
+        CaptureLockGuard guard = new CaptureLockGuard(probe, f, () -> f.stops++);
+        guard.start();
+        available[0] = false;
+        f.tick();
+        assertEquals(1, f.stops);
+        assertNull(f.pending);
+        available[0] = true;
+        guard.start();
+        assertNotNull(f.pending);
+        assertEquals(1, f.stops);
+    }
+
     @Test public void remainsAllowedWhileKeyguardIsShowing() {
         Fixture f = new Fixture();
         f.guard.start();

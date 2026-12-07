@@ -113,7 +113,7 @@ public final class SnapService extends Service {
             if (config.mode == SnapConfig.OFF || !lockGuard.isLocked() ||
                     checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
                     (config.mode == SnapConfig.VIDEO && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)) {
-                trace.mark("start_rejected", "locked=" + lockGuard.isLocked() + " mode=" + config.mode +
+                trace.mark("start_rejected", "lock=" + lockGuard.state() + " mode=" + config.mode +
                         " cameraPermission=" + checkSelfPermission(Manifest.permission.CAMERA) +
                         " microphonePermission=" + checkSelfPermission(Manifest.permission.RECORD_AUDIO));
                 SnapConfig.status(this, R.string.start_check);

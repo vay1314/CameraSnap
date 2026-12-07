@@ -43,6 +43,7 @@ final class SystemKeyDispatcher {
     private final String hookDescription;
     private int retries;
     private long lastConfigWarningAt;
+    private long lastKeyWarningAt = -1;
     private final Runnable refresh = this::reload;
     private final Runnable pendingTimeout = presses::discardWaiting;
     private BoundCapture capture;
@@ -70,7 +71,9 @@ final class SystemKeyDispatcher {
             }
             @Override public void stop() { stopCapture(); }
         }, () -> presses.isHeld(gesturePress));
-        lockGuard = new CaptureLockGuard(CaptureLockGuard.probe(context), new CaptureLockGuard.Scheduler() {
+        lockGuard = new CaptureLockGuard(CaptureLockGuard.probe(context,
+                error -> module.log(Log.WARN, HookEntry.TAG,
+                        "Policy lock state unavailable; capture blocked, service lookup will retry", error)), new CaptureLockGuard.Scheduler() {
             @Override public void schedule(Runnable task, long delay) { worker.postDelayed(task, delay); }
             @Override public void cancel(Runnable task) { worker.removeCallbacks(task); }
         }, this::cancelCapture);
@@ -205,12 +208,14 @@ final class SystemKeyDispatcher {
             if (userId != 0 || !lockGuard.isLocked()) worker.post(this::cancelCapture);
             return true;
         }
+        boolean volume = key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP;
         if (userId != 0 || !lockGuard.isLocked()) {
+            if (volume && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                logRejectedKey(key, userId);
             presses.cancel();
             worker.post(this::cancelCapture);
             return false;
         }
-        boolean volume = key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP;
         if (key == KeyEvent.KEYCODE_POWER) {
             presses.cancel();
             worker.post(this::cancelCapture);
@@ -225,6 +230,7 @@ final class SystemKeyDispatcher {
                     worker.post(this::cancelCapture);
                     return false;
                 }
+                logRejectedKey(key, userId);
                 boolean consume = haveConfiguration && mode != SnapConfig.OFF && key == selectedKey;
                 presses.down(key, event.getDownTime(), consume, true,
                         SystemClock.elapsedRealtime() - Math.max(0, SystemClock.uptimeMillis() - event.getDownTime()));
@@ -239,7 +245,11 @@ final class SystemKeyDispatcher {
             }
             return false;
         }
-        if (mode == SnapConfig.OFF) return false;
+        if (mode == SnapConfig.OFF) {
+            if (volume && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                logRejectedKey(key, userId);
+            return false;
+        }
         if (volume && key != selectedKey) {
             presses.cancel();
             worker.post(this::cancelCapture);
@@ -253,6 +263,15 @@ final class SystemKeyDispatcher {
             return true;
         }
         return false;
+    }
+
+    private void logRejectedKey(int key, int userId) {
+        long now = SystemClock.elapsedRealtime();
+        if (lastKeyWarningAt >= 0 && now - lastKeyWarningAt < 5000) return;
+        lastKeyWarningAt = now;
+        module.log(Log.INFO, HookEntry.TAG, "Shortcut pending or rejected: key=" + key +
+                " user=" + userId + " lock=" + lockGuard.state() + " configReady=" + ready +
+                " mode=" + mode + " shortcut=" + shortcut);
     }
 
     private void stopGesture() {

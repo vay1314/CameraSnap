@@ -2,7 +2,12 @@ package io.github.vay1314.camerasnap;
 
 import android.app.KeyguardManager;
 import android.content.Context;
+import android.content.res.Configuration;
+import android.os.SystemClock;
+import android.util.Log;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 final class CaptureLockGuard {
     static final long CHECK_INTERVAL_MS = 250;
@@ -23,16 +28,62 @@ final class CaptureLockGuard {
     }
 
     static BooleanSupplier probe(Context context) {
-        try {
-            KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
-            return () -> keyguard != null && keyguard.isKeyguardLocked();
-        } catch (RuntimeException e) { return () -> false; }
+        return probe(context, error -> Log.w(HookEntry.TAG,
+                "Lock state unavailable; capture blocked, service lookup will retry", error));
     }
 
-    boolean isLocked() {
-        try { return locked.getAsBoolean(); }
-        catch (RuntimeException e) { return false; }
+    static BooleanSupplier probe(Context context, Consumer<RuntimeException> warning) {
+        long[] lastWarning = {-1};
+        return new RecoveringProbe(() -> {
+            Context lookup = context.createConfigurationContext(new Configuration(context.getResources().getConfiguration()));
+            KeyguardManager keyguard = lookup.getSystemService(KeyguardManager.class);
+            return keyguard == null ? null : keyguard::isKeyguardLocked;
+        }, error -> {
+            long now = SystemClock.elapsedRealtime();
+            if (lastWarning[0] < 0 || now - lastWarning[0] >= 5000) {
+                lastWarning[0] = now;
+                warning.accept(error);
+            }
+        });
     }
+
+    static final class RecoveringProbe implements BooleanSupplier {
+        private final Supplier<BooleanSupplier> factory;
+        private final Consumer<RuntimeException> warning;
+        private BooleanSupplier current;
+
+        RecoveringProbe(Supplier<BooleanSupplier> factory, Consumer<RuntimeException> warning) {
+            this.factory = factory;
+            this.warning = warning;
+        }
+
+        @Override public synchronized boolean getAsBoolean() {
+            try {
+                if (current == null) current = factory.get();
+                if (current == null) throw new IllegalStateException("Keyguard service is not ready");
+                return current.getAsBoolean();
+            } catch (RuntimeException e) {
+                current = null;
+                warning.accept(e);
+                throw e;
+            }
+        }
+    }
+
+    private volatile String state = "unknown";
+
+    boolean isLocked() {
+        try {
+            boolean result = locked.getAsBoolean();
+            state = result ? "locked" : "unlocked";
+            return result;
+        } catch (RuntimeException e) {
+            state = "unknown";
+            return false;
+        }
+    }
+
+    String state() { return state; }
 
     void start() {
         stop();
