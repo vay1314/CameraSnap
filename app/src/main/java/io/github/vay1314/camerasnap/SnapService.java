@@ -48,6 +48,7 @@ public final class SnapService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        AppLog.init(this);
         updateNotificationChannel();
         power = getSystemService(PowerManager.class);
         lockGuard = new CaptureLockGuard(CaptureLockGuard.probe(this), new CaptureLockGuard.Scheduler() {
@@ -57,7 +58,7 @@ public final class SnapService extends Service {
         try {
             power.addThermalStatusListener(getMainExecutor(), thermalListener);
             thermalRegistered = true;
-        } catch (RuntimeException e) { Log.w(HookEntry.TAG, "Thermal monitoring unavailable", e); }
+        } catch (RuntimeException e) { AppLog.w(HookEntry.TAG, "Thermal monitoring unavailable", e); }
     }
 
     private void updateNotificationChannel() {
@@ -148,7 +149,7 @@ public final class SnapService extends Service {
             lockGuard.start();
         } catch (Exception e) {
             trace.mark("service_failure", "error=" + e.getClass().getSimpleName());
-            Log.e(HookEntry.TAG, "Capture start failed", e);
+            AppLog.e(HookEntry.TAG, "Capture start failed", e);
             SnapConfig.status(this, R.string.start_failed, AppText.error(e));
             requestStop();
         }
@@ -186,7 +187,7 @@ public final class SnapService extends Service {
 
     private boolean isThermalConstrained() {
         try { return power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE; }
-        catch (RuntimeException e) { Log.w(HookEntry.TAG, "Thermal status unavailable", e); return false; }
+        catch (RuntimeException e) { AppLog.w(HookEntry.TAG, "Thermal status unavailable", e); return false; }
     }
 
     @Override public void onDestroy() {
@@ -196,7 +197,7 @@ public final class SnapService extends Service {
         if (engine != null) engine.close();
         if (thermalRegistered) {
             try { power.removeThermalStatusListener(thermalListener); }
-            catch (RuntimeException e) { Log.w(HookEntry.TAG, "Cannot remove thermal listener", e); }
+            catch (RuntimeException e) { AppLog.w(HookEntry.TAG, "Cannot remove thermal listener", e); }
             thermalRegistered = false;
         }
         if (receiverRegistered) unregisterReceiver(stopReceiver);

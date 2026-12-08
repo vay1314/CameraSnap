@@ -132,7 +132,7 @@
     <string name="video_frame_rate_hint">Die verfügbaren Bildraten hängen von Kamera und Auflösung ab. Der tatsächliche Durchschnitt wird nach der Aufnahme angezeigt.</string>
     <string name="shortcut">Aufnahmetaste</string>
     <string name="shortcut_down">Leiser-Taste gedrückt halten</string>
-    <string name="shortcut_down_hint">Bei gesperrtem Gerät zum Aufnehmen gedrückt halten und zum Beenden loslassen. Funktioniert bei ein- oder ausgeschaltetem Display.</string>
+    <string name="shortcut_down_hint">Halte die Taste bei gesperrtem Gerät zum Aufnehmen gedrückt; beim Loslassen endet die Aufnahme. Warte beim Fotografieren, bis das erste Foto gespeichert ist. Zu frühes Loslassen kann die Aufnahme abbrechen. Funktioniert bei ein- oder ausgeschaltetem Display.</string>
     <string name="shortcut_up">Lauter-Taste 1 Sekunde halten</string>
     <string name="shortcut_up_hint">Bei gesperrtem Gerät mindestens 1 Sekunde halten, um zu starten. Zum Beenden erneut mindestens 1 Sekunde halten. Beim Loslassen läuft die Aufnahme weiter. Funktioniert bei ein- oder ausgeschaltetem Display.</string>
     <string name="notification_stop_toggle">Lauter-Taste erneut 1 Sekunde halten oder auf „Stopp“ tippen.</string>
@@ -142,4 +142,13 @@
     <string name="video_fps_result">Ziel: %1$d Bilder/s · Tatsächlicher Durchschnitt: %2$.1f Bilder/s</string>
     <string name="video_fps_unavailable">Ziel: %1$d Bilder/s · Tatsächliche Bildrate nicht ermittelbar</string>
     <string name="video_resolution_fallback">Automatisch auf %1$s zurückgestuft.</string>
+    <string name="diagnostics">Diagnoseprotokoll</string>
+    <string name="diagnostics_hint">Stelle das Problem nach und teile anschließend hier das Protokoll. Es enthält Tasteneingaben, Aufnahmezeiten und Build-Informationen, aber keine Fotos oder Videos. Angezeigt wird nur der letzte Abschnitt; beim Teilen werden alle gespeicherten Einträge exportiert.</string>
+    <string name="logs_loading">Protokoll wird abgerufen…</string>
+    <string name="logs_system_ready">Systemprotokoll abgerufen</string>
+    <string name="logs_system_missing">Systemprotokoll nicht verfügbar. Das App-Protokoll ist weiterhin verfügbar. Starte das Gerät nach einem Modulupdate neu und versuche es erneut.</string>
+    <string name="logs_refresh">Protokoll aktualisieren</string>
+    <string name="logs_share">Protokoll teilen</string>
+    <string name="logs_clear">Protokoll löschen</string>
+    <string name="logs_failed">Das Diagnoseprotokoll konnte nicht gelesen oder geteilt werden.</string>
 </resources>

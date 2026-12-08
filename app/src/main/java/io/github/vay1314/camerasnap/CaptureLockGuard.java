@@ -28,7 +28,7 @@ final class CaptureLockGuard {
     }
 
     static BooleanSupplier probe(Context context) {
-        return probe(context, error -> Log.w(HookEntry.TAG,
+        return probe(context, error -> AppLog.w(HookEntry.TAG,
                 "Lock state unavailable; capture blocked, service lookup will retry", error));
     }
 

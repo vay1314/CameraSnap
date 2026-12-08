@@ -132,7 +132,7 @@
     <string name="video_frame_rate_hint">按摄像头和分辨率提供可用帧率，录制后显示实际平均帧率。</string>
     <string name="shortcut">拍摄快捷键</string>
     <string name="shortcut_down">长按音量下</string>
-    <string name="shortcut_down_hint">锁屏时按住开始拍摄，松开停止；息屏、亮屏均可使用。</string>
+    <string name="shortcut_down_hint">锁屏时按住拍摄，松开停止。拍照时请按住至首张保存，过早松开可能无法获得照片；息屏、亮屏均可使用。</string>
     <string name="shortcut_up">长按音量上 1 秒</string>
     <string name="shortcut_up_hint">锁屏时按住至少 1 秒开始拍摄，再次按住至少 1 秒停止；松开后继续拍摄，息屏、亮屏均可使用。</string>
     <string name="notification_stop_toggle">再次长按音量上键 1 秒，或点击“停止”结束拍摄。</string>
@@ -142,4 +142,13 @@
     <string name="video_fps_result">目标 %1$d 帧/秒 · 实际平均 %2$.1f 帧/秒</string>
     <string name="video_fps_unavailable">目标 %1$d 帧/秒 · 无法统计实际帧率</string>
     <string name="video_resolution_fallback">已自动回退至 %1$s。</string>
+    <string name="diagnostics">诊断日志</string>
+    <string name="diagnostics_hint">复现问题后，返回此处分享日志。日志包含快捷键、拍摄耗时和构建信息，不包含照片或视频。页面仅显示最近内容，分享时包含全部保留记录。</string>
+    <string name="logs_loading">正在收集日志…</string>
+    <string name="logs_system_ready">已获取系统端诊断日志</string>
+    <string name="logs_system_missing">暂未获取系统端日志，仍可查看应用日志。更新模块后请重启设备再试。</string>
+    <string name="logs_refresh">刷新日志</string>
+    <string name="logs_share">分享日志</string>
+    <string name="logs_clear">清空日志</string>
+    <string name="logs_failed">无法读取或分享诊断日志。</string>
 </resources>

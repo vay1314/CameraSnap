@@ -132,7 +132,7 @@
     <string name="video_frame_rate_hint">Options depend on the camera and resolution. The actual average is shown after recording.</string>
     <string name="shortcut">Capture shortcut</string>
     <string name="shortcut_down">Hold Volume Down</string>
-    <string name="shortcut_down_hint">While the phone is locked, hold to capture and release to stop, with the screen on or off.</string>
+    <string name="shortcut_down_hint">While the phone is locked, hold to capture and release to stop. Keep holding until the first photo is saved; releasing too soon may produce no photo. Works with the screen on or off.</string>
     <string name="shortcut_up">Hold Volume Up for 1 second</string>
     <string name="shortcut_up_hint">While the phone is locked, hold for at least 1 second to start; hold again for at least 1 second to stop. Releasing the button keeps capture running. Works with the screen on or off.</string>
     <string name="notification_stop_toggle">Hold Volume Up for 1 second again, or tap Stop to finish.</string>
@@ -142,4 +142,13 @@
     <string name="video_fps_result">Target: %1$d fps · Actual average: %2$.1f fps</string>
     <string name="video_fps_unavailable">Target: %1$d fps · Actual frame rate unavailable</string>
     <string name="video_resolution_fallback">Automatically switched to %1$s.</string>
+    <string name="diagnostics">Diagnostic logs</string>
+    <string name="diagnostics_hint">Reproduce the issue, then return here and share the log. Logs include shortcut events, capture timing and build information, but no photos or videos. Only the latest part is shown; sharing includes all retained entries.</string>
+    <string name="logs_loading">Collecting logs…</string>
+    <string name="logs_system_ready">System diagnostics collected</string>
+    <string name="logs_system_missing">System diagnostics unavailable; app logs are still available. Reboot after updating the module, then try again.</string>
+    <string name="logs_refresh">Refresh logs</string>
+    <string name="logs_share">Share logs</string>
+    <string name="logs_clear">Clear logs</string>
+    <string name="logs_failed">Could not read or share the diagnostic log.</string>
 </resources>

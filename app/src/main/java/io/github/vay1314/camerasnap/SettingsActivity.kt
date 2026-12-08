@@ -141,6 +141,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.init(this)
         pendingMode = savedInstanceState?.getInt("pending_mode", SnapConfig.OFF) ?: SnapConfig.OFF
         enableEdgeToEdge()
         refreshState()
@@ -368,6 +369,10 @@ class SettingsActivity : ComponentActivity() {
                 item {
                     SmallTitle(getString(R.string.other_settings))
                     Card(modifier = Modifier.fillMaxWidth()) {
+                        ArrowPreference(
+                            title = getString(R.string.diagnostics),
+                            onClick = { startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) }
+                        )
                         ArrowPreference(
                             title = getString(R.string.project_address),
                             onClick = ::openProject

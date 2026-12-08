@@ -14,6 +14,7 @@ android {
         targetSdk 37
         versionCode 2024
         versionName "2.0.6"
+        buildConfigField "String", "DIAGNOSTIC_BUILD", '"' + java.time.Instant.now().toString() + '"'
         applicationVariants.configureEach { variant ->
             variant.outputs.configureEach {
                 outputFileName = "CameraSnap_" + versionName + "(" + versionCode + ").apk"

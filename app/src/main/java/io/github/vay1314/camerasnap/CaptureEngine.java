@@ -149,7 +149,7 @@ final class CaptureEngine {
                 catch (RuntimeException e) {
                     if (!PhotoOptions.HEIC.equals(format)) throw e;
                     photoNote = AppText.of(R.string.heic_unavailable);
-                    Log.w(HookEntry.TAG, photoNote.render(context), e);
+                    AppLog.w(HookEntry.TAG, photoNote.render(context), e);
                     configurePhotoOutputs(PhotoOptions.JPEG);
                 }
             }
@@ -205,7 +205,7 @@ final class CaptureEngine {
             try (Image frame = source.acquireLatestImage()) { }
             catch (RuntimeException e) { if (!closed) fail(e); }
         }, main);
-        Log.i(HookEntry.TAG, "Photo output: " + photoResolution.key() + ", format=" + photoFormat);
+        AppLog.i(HookEntry.TAG, "Photo output: " + photoResolution.key() + ", format=" + photoFormat);
     }
 
     private boolean fallbackPhotoSession(Exception reason) {
@@ -214,7 +214,7 @@ final class CaptureEngine {
         if (fallback == null) return false;
         photoUseRequestedSize = fallback.useSelectedSize;
         photoNote = AppText.of(fallback.message).then(photoNote);
-        Log.w(HookEntry.TAG, context.getString(fallback.message), reason);
+        AppLog.w(HookEntry.TAG, context.getString(fallback.message), reason);
         try {
             cleanup(() -> { if (session != null) session.close(); });
             session = null;
@@ -231,7 +231,7 @@ final class CaptureEngine {
             return false;
         PhotoOptions.Resolution next = VideoOptions.nextLower(videoSizes, videoResolution);
         if (next == null) return false;
-        Log.w(HookEntry.TAG, "Video startup failed at " + videoResolution.key() + "; retrying " + next.key(), reason);
+        AppLog.w(HookEntry.TAG, "Video startup failed at " + videoResolution.key() + "; retrying " + next.key(), reason);
         videoRetryEligible = false;
         sessionGeneration++;
         main.removeCallbacks(startupTimeout);
@@ -240,7 +240,7 @@ final class CaptureEngine {
         cleanup(() -> { if (recorder != null) recorder.release(); });
         recorder = null;
         try { if (videoFile != null) videoFile.close(); }
-        catch (Exception e) { Log.w(HookEntry.TAG, "Cannot close failed video output", e); }
+        catch (Exception e) { AppLog.w(HookEntry.TAG, "Cannot close failed video output", e); }
         videoFile = null;
         if (videoUri != null) deleteMedia(videoUri);
         videoUri = null;
@@ -287,13 +287,13 @@ final class CaptureEngine {
                                     long now = SystemClock.uptimeMillis();
                                     if (minimumFocusFrame == Long.MAX_VALUE && photoGate.triggerMarkerTimedOut(now)) {
                                         minimumFocusFrame = 0;
-                                        Log.w(HookEntry.TAG, "Photo AF frame marker missing; evaluating fresh preview metadata");
+                                        AppLog.w(HookEntry.TAG, "Photo AF frame marker missing; evaluating fresh preview metadata");
                                     }
                                     if (result.getFrameNumber() < minimumFocusFrame) return;
                                     PhotoCaptureGate.Decision decision = photoGate.update(now,
                                             autofocusMode != CaptureRequest.CONTROL_AF_MODE_OFF, af, ae, awb);
                                     if (decision == PhotoCaptureGate.Decision.REFOCUS) {
-                                        Log.i(HookEntry.TAG, "Photo focus retry: " + photoGate.states());
+                                        AppLog.i(HookEntry.TAG, "Photo focus retry: " + photoGate.states());
                                         requestPhotoFocus();
                                     } else if (decision != PhotoCaptureGate.Decision.WAIT) capturePhoto(decision);
                                 }
@@ -372,12 +372,12 @@ final class CaptureEngine {
                         android.hardware.camera2.CaptureFailure failure) {
                     if (closed || !waitingForPhoto || cycle != focusCycle) return;
                     minimumFocusFrame = 0;
-                    Log.w(HookEntry.TAG, "Photo AF trigger failed: reason=" + failure.getReason());
+                    AppLog.w(HookEntry.TAG, "Photo AF trigger failed: reason=" + failure.getReason());
                 }
                 @Override public void onCaptureSequenceAborted(CameraCaptureSession captureSession, int sequenceId) {
                     if (closed || !waitingForPhoto || cycle != focusCycle) return;
                     minimumFocusFrame = 0;
-                    Log.w(HookEntry.TAG, "Photo AF trigger aborted");
+                    AppLog.w(HookEntry.TAG, "Photo AF trigger aborted");
                 }
             }, main);
         } catch (Exception e) { fail(e); }
@@ -392,12 +392,12 @@ final class CaptureEngine {
             autoControls(cancel);
             cancel.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
             session.capture(cancel.build(), null, main);
-        } catch (Exception e) { Log.w(HookEntry.TAG, "Cannot resume continuous photo focus", e); }
+        } catch (Exception e) { AppLog.w(HookEntry.TAG, "Cannot resume continuous photo focus", e); }
     }
 
     private void onFocusTimeout() {
         if (waitingForPhoto && !closed) {
-            Log.w(HookEntry.TAG, "Photo 3A deadline reached: " + photoGate.states() +
+            AppLog.w(HookEntry.TAG, "Photo 3A deadline reached: " + photoGate.states() +
                     " minimumFrame=" + minimumFocusFrame);
             capturePhoto(PhotoCaptureGate.Decision.DEADLINE);
         }
@@ -412,7 +412,7 @@ final class CaptureEngine {
         photoInFlight = true;
         photoRequests++;
         lastPhotoRequestAt = SystemClock.uptimeMillis();
-        Log.d(HookEntry.TAG, "Photo 3A waitMs=" + (lastPhotoRequestAt - readinessStarted) +
+        AppLog.d(HookEntry.TAG, "Photo 3A waitMs=" + (lastPhotoRequestAt - readinessStarted) +
                 " reason=" + reason + " " + photoGate.states());
         if (photoRequests == 1) trace.mark("first_photo_requested", "3aMs=" +
                 (lastPhotoRequestAt - readinessStarted) + " reason=" + reason + " " + photoGate.states());
@@ -448,7 +448,7 @@ final class CaptureEngine {
         main.removeCallbacks(photoTimeout);
         if (photoRequests == 1) trace.mark("first_photo_encoded", "outputMs=" +
                 (SystemClock.uptimeMillis() - lastPhotoRequestAt) + " bytes=" + encoded.length);
-        Log.d(HookEntry.TAG, "Photo outputMs=" + (SystemClock.uptimeMillis() - lastPhotoRequestAt) + ", bytes=" + encoded.length);
+        AppLog.d(HookEntry.TAG, "Photo outputMs=" + (SystemClock.uptimeMillis() - lastPhotoRequestAt) + ", bytes=" + encoded.length);
         long queuedAt = SystemClock.elapsedRealtime();
         io.execute(() -> {
             if (photoSaveFailed) {
@@ -471,7 +471,7 @@ final class CaptureEngine {
                     trace.mark("first_photo_saved", "saveMs=" + (SystemClock.elapsedRealtime() - saveStarted) +
                             " queueWaitMs=" + (saveStarted - queuedAt));
                 }
-                Log.d(HookEntry.TAG, "Photo saveMs=" + (SystemClock.elapsedRealtime() - saveStarted) +
+                AppLog.d(HookEntry.TAG, "Photo saveMs=" + (SystemClock.elapsedRealtime() - saveStarted) +
                         ", queueWaitMs=" + (saveStarted - queuedAt));
                 main.post(() -> {
                     photoPipeline.saved(encoded.length);
@@ -587,7 +587,7 @@ final class CaptureEngine {
                 vibrator = manager == null ? null : manager.getDefaultVibrator();
             } else vibrator = context.getSystemService(Vibrator.class);
             if (vibrator == null || !vibrator.hasVibrator()) {
-                Log.w(HookEntry.TAG, "Capture vibration unavailable: " + event);
+                AppLog.w(HookEntry.TAG, "Capture vibration unavailable: " + event);
                 return;
             }
 
@@ -602,12 +602,12 @@ final class CaptureEngine {
 
             feedbackUntil = SystemClock.uptimeMillis() + FEEDBACK_DELAY_MS + FEEDBACK_DURATION_MS + 100;
 
-            Log.d(HookEntry.TAG, "Capture vibration requested: " + event +
+            AppLog.d(HookEntry.TAG, "Capture vibration requested: " + event +
                     ", delayMs=" + FEEDBACK_DELAY_MS + ", durationMs=" +
                     FEEDBACK_DURATION_MS + ", amplitude=default" +
                     ", usage=" + (Build.VERSION.SDK_INT >= 33 ? "HARDWARE_FEEDBACK" : "ALARM"));
         } catch (RuntimeException e) {
-            Log.w(HookEntry.TAG, "Capture vibration failed", e);
+            AppLog.w(HookEntry.TAG, "Capture vibration failed", e);
         }
     }
 
@@ -649,14 +649,14 @@ final class CaptureEngine {
         try {
             if (!config.saveTree.isEmpty()) DocumentsContract.deleteDocument(context.getContentResolver(), uri);
             else context.getContentResolver().delete(uri, null, null);
-        } catch (Exception e) { Log.w(HookEntry.TAG, "Cannot remove failed media", e); }
+        } catch (Exception e) { AppLog.w(HookEntry.TAG, "Cannot remove failed media", e); }
     }
 
     private void fail(Exception e) {
         if (closed) return;
         trace.mark("capture_failure", "error=" + e.getClass().getSimpleName() +
                 " photoWaiting=" + waitingForPhoto + " photoInFlight=" + photoInFlight + " " + photoGate.states());
-        Log.e(HookEntry.TAG, "Capture failed", e);
+        AppLog.e(HookEntry.TAG, "Capture failed", e);
         stopReason = AppText.of(R.string.capture_failed, AppText.error(e));
         SnapConfig.status(context, stopReason);
         finished.run();
@@ -686,7 +686,7 @@ final class CaptureEngine {
         } catch (Exception e) {
             if (!spaceWarningLogged) {
                 spaceWarningLogged = true;
-                Log.w(HookEntry.TAG, "Destination free space unavailable; relying on write/recorder errors", e);
+                AppLog.w(HookEntry.TAG, "Destination free space unavailable; relying on write/recorder errors", e);
             }
             return -1;
         }
@@ -728,10 +728,10 @@ final class CaptureEngine {
                 if (recording) { recorder.stop(); validVideo = true; }
             } catch (RuntimeException e) {
                 report(AppText.of(R.string.video_not_saved));
-                Log.w(HookEntry.TAG, "Video stop failed", e);
+                AppLog.w(HookEntry.TAG, "Video stop failed", e);
             } finally {
                 recording = false;
-                try { recorder.release(); } catch (RuntimeException e) { Log.w(HookEntry.TAG, "Recorder release failed", e); }
+                try { recorder.release(); } catch (RuntimeException e) { AppLog.w(HookEntry.TAG, "Recorder release failed", e); }
             }
         }
 
@@ -764,16 +764,16 @@ final class CaptureEngine {
         AppText saved = AppText.of(R.string.video_saved, config.destinationText()).then(videoNote);
         double actual = Double.NaN;
         try { actual = VideoFrameStats.measure(context, videoUri); }
-        catch (Exception e) { Log.w(HookEntry.TAG, "Cannot measure saved video frame rate", e); }
+        catch (Exception e) { AppLog.w(HookEntry.TAG, "Cannot measure saved video frame rate", e); }
         if (Double.isFinite(actual)) {
             report(saved.then(AppText.of(R.string.video_fps_result, videoFrameRate.maximum, actual)));
-            Log.i(HookEntry.TAG, "Video FPS target=" + videoFrameRate.maximum + ", measured=" + actual);
+            AppLog.i(HookEntry.TAG, "Video FPS target=" + videoFrameRate.maximum + ", measured=" + actual);
         } else report(saved.then(AppText.of(R.string.video_fps_unavailable, videoFrameRate.maximum)));
     }
 
     private void cleanup(Runnable action) {
         try { action.run(); }
-        catch (RuntimeException e) { Log.w(HookEntry.TAG, "Resource cleanup failed", e); }
+        catch (RuntimeException e) { AppLog.w(HookEntry.TAG, "Resource cleanup failed", e); }
     }
 
     static Size choosePreviewSize(Size[] sizes) {

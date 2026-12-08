@@ -132,7 +132,7 @@
     <string name="video_frame_rate_hint">依攝影機與解析度提供可用幀率，錄影後顯示實際平均幀率。</string>
     <string name="shortcut">拍攝快捷鍵</string>
     <string name="shortcut_down">長按音量降低鍵</string>
-    <string name="shortcut_down_hint">裝置鎖定時按住開始拍攝，放開即停止；螢幕開啟或關閉皆可使用。</string>
+    <string name="shortcut_down_hint">裝置鎖定時按住拍攝，放開即停止。拍照時請按住直到第一張照片儲存完成，過早放開可能無法取得照片；螢幕開啟或關閉皆可使用。</string>
     <string name="shortcut_up">長按音量提高鍵 1 秒</string>
     <string name="shortcut_up_hint">裝置鎖定時按住至少 1 秒開始拍攝，再次按住至少 1 秒停止；放開後繼續拍攝，螢幕開啟或關閉皆可使用。</string>
     <string name="notification_stop_toggle">再次長按音量提高鍵 1 秒，或點選「停止」結束拍攝。</string>
@@ -142,4 +142,13 @@
     <string name="video_fps_result">目標每秒 %1$d 格 · 實際平均每秒 %2$.1f 格</string>
     <string name="video_fps_unavailable">目標每秒 %1$d 格 · 無法統計實際幀率</string>
     <string name="video_resolution_fallback">已自動改用 %1$s。</string>
+    <string name="diagnostics">診斷記錄</string>
+    <string name="diagnostics_hint">重現問題後，返回此處分享記錄。內容包含快捷鍵、拍攝耗時與建置資訊，不包含照片或影片。頁面僅顯示最近內容，分享時包含所有保留記錄。</string>
+    <string name="logs_loading">正在收集記錄…</string>
+    <string name="logs_system_ready">已取得系統端診斷記錄</string>
+    <string name="logs_system_missing">暫時無法取得系統端記錄，仍可查看應用程式記錄。更新模組後請重新啟動裝置再試。</string>
+    <string name="logs_refresh">重新整理記錄</string>
+    <string name="logs_share">分享記錄</string>
+    <string name="logs_clear">清除記錄</string>
+    <string name="logs_failed">無法讀取或分享診斷記錄。</string>
 </resources>

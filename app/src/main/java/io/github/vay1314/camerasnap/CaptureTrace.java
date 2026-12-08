@@ -8,10 +8,16 @@ final class CaptureTrace {
     private final long session, started;
     private final String scope;
     private long previous;
+    private final java.util.function.Consumer<String> sink;
 
     CaptureTrace(long session, long started) { this(session, started, "app"); }
 
     CaptureTrace(long session, long started, String scope) {
+        this(session, started, scope, text -> AppLog.i(HookEntry.TAG, text));
+    }
+
+    CaptureTrace(long session, long started, String scope, java.util.function.Consumer<String> sink) {
+        this.sink = sink;
         this.scope = scope;
         long now = SystemClock.elapsedRealtime();
         this.session = session;
@@ -21,7 +27,7 @@ final class CaptureTrace {
 
     synchronized void mark(String stage, String details) {
         long now = SystemClock.elapsedRealtime();
-        Log.i(HookEntry.TAG, "CaptureTiming session=" + session + " scope=" + scope + " stage=" + stage +
+        sink.accept("CaptureTiming session=" + session + " scope=" + scope + " stage=" + stage +
                 " totalMs=" + (now - started) + " stageMs=" + (now - previous) + " " + details);
         previous = now;
     }

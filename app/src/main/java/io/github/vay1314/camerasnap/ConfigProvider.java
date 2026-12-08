@@ -9,7 +9,7 @@ import android.os.Bundle;
 import android.os.Process;
 
 public final class ConfigProvider extends ContentProvider {
-    @Override public boolean onCreate() { return true; }
+    @Override public boolean onCreate() { AppLog.init(getContext()); return true; }
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
         int uid = Binder.getCallingUid();
@@ -17,7 +17,15 @@ public final class ConfigProvider extends ContentProvider {
         if (!isTrustedCaller(uid, Process.myUid())) {
             throw new SecurityException("Only the module and system may access configuration");
         }
+        if ("diagnostics".equals(method)) {
+            recordDiagnostics(extras);
+            return Bundle.EMPTY;
+        }
         if ("get".equals(method)) {
+            if (system) {
+                try { recordDiagnostics(extras); }
+                catch (RuntimeException e) { android.util.Log.w(HookEntry.TAG, "Cannot record policy diagnostics", e); }
+            }
             Bundle state = SnapConfig.read(getContext()).toBundle();
             state.putLong("finished_session", SnapConfig.prefs(getContext()).getLong("finished_session", 0));
             if (system && arg != null) {
@@ -31,6 +39,16 @@ public final class ConfigProvider extends ContentProvider {
             return Bundle.EMPTY;
         }
         throw new IllegalArgumentException("Unknown operation: " + method);
+    }
+
+    private void recordDiagnostics(Bundle extras) {
+        if (extras == null) return;
+        String build = extras.getString("policy_build", "unknown");
+        String text = extras.getString("policy_log", "");
+        if (text.length() > 256 * 1024 || build.length() > 256)
+            throw new IllegalArgumentException("Diagnostic payload too large");
+        SnapConfig.prefs(getContext()).edit().putString("diagnostic_policy_build", build).apply();
+        AppLog.record("policy", "loaded=" + build + "\n" + text);
     }
 
     private void recordConnection(String description) {
