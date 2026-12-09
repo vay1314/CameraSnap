@@ -39,6 +39,7 @@ class DiagnosticsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
+        if (!AppLog.isEnabled()) { finish(); return }
         enableEdgeToEdge()
         setContent {
             MiuixTheme(colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
@@ -75,7 +76,13 @@ class DiagnosticsActivity : ComponentActivity() {
         load(false, false)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!AppLog.isEnabled()) finish()
+    }
+
     private fun load(clear: Boolean, share: Boolean) {
+        if (!AppLog.isEnabled()) { finish(); return }
         busy = true
         val request = ++generation
         var completed = false

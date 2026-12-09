@@ -10,13 +10,16 @@ final class SnapConfig {
     static final String PACKAGE = "io.github.vay1314.camerasnap";
     static final Uri URI = Uri.parse("content://" + PACKAGE + ".config/state");
     static final int OFF = 0, PHOTO = 1, VIDEO = 2;
+    static final String DIAGNOSTICS_ENABLED = "diagnostics_enabled";
     static final String ACTION_START = PACKAGE + ".START";
     static final String ACTION_STOP = PACKAGE + ".STOP";
 
     static final long MAX_SESSION_MS = 3_600_000;
 
-    static final int HOLD_DOWN = 0, TOGGLE_UP = 1;
+    static final int HOLD_DOWN = ShortcutOptions.HOLD_DOWN, TOGGLE_UP = ShortcutOptions.TOGGLE_UP,
+            TOGGLE_DOWN = ShortcutOptions.TOGGLE_DOWN;
     final int shortcut;
+    final int holdDownMs, toggleUpMs, toggleDownMs;
     final String videoSize;
     final int videoFps;
     final int mode;
@@ -50,9 +53,19 @@ final class SnapConfig {
 
     SnapConfig(int mode, String cameraId, String savePath, String saveTree, String saveTreeName,
             String photoFormat, String photoSize, int photoVibration, String videoSize, int shortcut, int videoFps) {
+        this(mode, cameraId, savePath, saveTree, saveTreeName, photoFormat, photoSize, photoVibration,
+                videoSize, shortcut, videoFps, 0, 1000, 1000);
+    }
+
+    SnapConfig(int mode, String cameraId, String savePath, String saveTree, String saveTreeName,
+            String photoFormat, String photoSize, int photoVibration, String videoSize, int shortcut, int videoFps,
+            int holdDownMs, int toggleUpMs, int toggleDownMs) {
+        this.holdDownMs = ShortcutOptions.duration(HOLD_DOWN, holdDownMs);
+        this.toggleUpMs = ShortcutOptions.duration(TOGGLE_UP, toggleUpMs);
+        this.toggleDownMs = ShortcutOptions.duration(TOGGLE_DOWN, toggleDownMs);
         this.videoFps = videoFps >= 24 && videoFps <= 60 ? videoFps : VideoOptions.DEFAULT_FPS;
         this.videoSize = videoSize == null ? "" : videoSize;
-        this.shortcut = shortcut == TOGGLE_UP ? TOGGLE_UP : HOLD_DOWN;
+        this.shortcut = ShortcutOptions.normalize(shortcut);
         this.photoVibration = PhotoFeedback.normalize(photoVibration);
         this.mode = mode == PHOTO || mode == VIDEO ? mode : OFF;
         this.cameraId = cameraId == null ? "" : cameraId;
@@ -61,6 +74,14 @@ final class SnapConfig {
         this.saveTreeName = saveTreeName == null ? "" : saveTreeName;
         this.photoFormat = PhotoOptions.format(photoFormat);
         this.photoSize = photoSize == null ? "" : photoSize;
+    }
+
+    int shortcutDuration(int option) {
+        return switch (ShortcutOptions.normalize(option)) {
+            case TOGGLE_UP -> toggleUpMs;
+            case TOGGLE_DOWN -> toggleDownMs;
+            default -> holdDownMs;
+        };
     }
 
     AppText destinationText() {
@@ -92,7 +113,10 @@ final class SnapConfig {
                 pref.getString("save_path", MediaSavePath.DEFAULT),
                 pref.getString("save_tree", ""), pref.getString("save_tree_name", ""),
                 pref.getString("photo_format", PhotoOptions.JPEG), pref.getString("photo_size", ""), pref.getInt("photo_vibration", PhotoFeedback.EVERY),
-                pref.getString("video_size", ""), pref.getInt("shortcut", HOLD_DOWN), pref.getInt("video_fps", VideoOptions.DEFAULT_FPS));
+                pref.getString("video_size", ""), pref.getInt("shortcut", HOLD_DOWN), pref.getInt("video_fps", VideoOptions.DEFAULT_FPS),
+                pref.getInt(ShortcutOptions.durationKey(HOLD_DOWN), 0),
+                pref.getInt(ShortcutOptions.durationKey(TOGGLE_UP), 1000),
+                pref.getInt(ShortcutOptions.durationKey(TOGGLE_DOWN), 1000));
     }
 
     static SnapConfig fromBundle(Bundle bundle) {
@@ -101,13 +125,19 @@ final class SnapConfig {
                         bundle.getString("save_path", MediaSavePath.DEFAULT),
                         bundle.getString("save_tree", ""), bundle.getString("save_tree_name", ""),
                         bundle.getString("photo_format", PhotoOptions.JPEG), bundle.getString("photo_size", ""), bundle.getInt("photo_vibration", PhotoFeedback.EVERY),
-                        bundle.getString("video_size", ""), bundle.getInt("shortcut", HOLD_DOWN), bundle.getInt("video_fps", VideoOptions.DEFAULT_FPS));
+                        bundle.getString("video_size", ""), bundle.getInt("shortcut", HOLD_DOWN), bundle.getInt("video_fps", VideoOptions.DEFAULT_FPS),
+                        bundle.getInt(ShortcutOptions.durationKey(HOLD_DOWN), 0),
+                        bundle.getInt(ShortcutOptions.durationKey(TOGGLE_UP), 1000),
+                        bundle.getInt(ShortcutOptions.durationKey(TOGGLE_DOWN), 1000));
     }
 
     Bundle toBundle() {
         Bundle bundle = new Bundle();
         bundle.putInt("video_fps", videoFps);
         bundle.putInt("shortcut", shortcut);
+        bundle.putInt(ShortcutOptions.durationKey(HOLD_DOWN), holdDownMs);
+        bundle.putInt(ShortcutOptions.durationKey(TOGGLE_UP), toggleUpMs);
+        bundle.putInt(ShortcutOptions.durationKey(TOGGLE_DOWN), toggleDownMs);
         bundle.putString("video_size", videoSize);
         bundle.putInt("mode", mode);
         bundle.putString("camera_id", cameraId);

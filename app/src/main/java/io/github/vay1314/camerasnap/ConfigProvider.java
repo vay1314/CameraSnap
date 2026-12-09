@@ -27,6 +27,7 @@ public final class ConfigProvider extends ContentProvider {
                 catch (RuntimeException e) { android.util.Log.w(HookEntry.TAG, "Cannot record policy diagnostics", e); }
             }
             Bundle state = SnapConfig.read(getContext()).toBundle();
+            state.putBoolean(SnapConfig.DIAGNOSTICS_ENABLED, AppLog.isEnabled());
             state.putLong("finished_session", SnapConfig.prefs(getContext()).getLong("finished_session", 0));
             if (system && arg != null) {
                 try { recordConnection(arg); }
@@ -42,7 +43,7 @@ public final class ConfigProvider extends ContentProvider {
     }
 
     private void recordDiagnostics(Bundle extras) {
-        if (extras == null) return;
+        if (extras == null || !AppLog.isEnabled() || !extras.containsKey("policy_build")) return;
         String build = extras.getString("policy_build", "unknown");
         String text = extras.getString("policy_log", "");
         if (text.length() > 256 * 1024 || build.length() > 256)

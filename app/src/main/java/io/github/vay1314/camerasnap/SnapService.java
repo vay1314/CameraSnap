@@ -71,14 +71,14 @@ public final class SnapService extends Service {
 
     private Notification captureNotification(int mode) {
         Context localized = AppLanguage.wrap(this);
+        SnapConfig config = SnapConfig.read(this);
         Intent stop = new Intent(this, SnapService.class).setAction(SnapConfig.ACTION_STOP);
         PendingIntent action = PendingIntent.getService(this, 0, stop,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle(localized.getString(mode == SnapConfig.VIDEO ? R.string.notification_video : R.string.notification_photo))
-                .setContentText(localized.getString(SnapConfig.read(this).shortcut == SnapConfig.TOGGLE_UP ?
-                        R.string.notification_stop_toggle : R.string.notification_stop_hint))
+                .setContentText(localized.getString(ShortcutOptions.stopHint(config.shortcut), config.shortcutDuration(config.shortcut)))
                 .setOngoing(true).addAction(new Notification.Action.Builder(null, localized.getString(R.string.stop), action).build()).build();
     }
 

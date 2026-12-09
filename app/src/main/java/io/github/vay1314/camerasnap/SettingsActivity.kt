@@ -56,6 +56,8 @@ class SettingsActivity : ComponentActivity() {
     private var cameraId by mutableStateOf("")
     private var photoFormat by mutableStateOf(PhotoOptions.JPEG)
     private var shortcut by mutableIntStateOf(SnapConfig.HOLD_DOWN)
+    private var shortcutDurations by mutableStateOf(mapOf(SnapConfig.HOLD_DOWN to 0,
+        SnapConfig.TOGGLE_UP to 1000, SnapConfig.TOGGLE_DOWN to 1000))
     private var videoFps by mutableIntStateOf(VideoOptions.DEFAULT_FPS)
     private var videoRates by mutableStateOf(emptyMap<String, List<VideoOptions.FrameRate>>())
     private var videoSize by mutableStateOf("")
@@ -70,6 +72,7 @@ class SettingsActivity : ComponentActivity() {
     private var destination by mutableStateOf(MediaSavePath.DEFAULT)
     private var destinationBusy by mutableStateOf(false)
     private var hidden by mutableStateOf(false)
+    private var diagnosticsEnabled by mutableStateOf(false)
     private var language by mutableStateOf("")
     private var connection by mutableStateOf("")
     private var captureStatus by mutableStateOf("")
@@ -188,7 +191,6 @@ class SettingsActivity : ComponentActivity() {
             ) {
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        BasicComponent(title = getString(R.string.how_to_use), summary = getString(R.string.how_to_use_summary))
                         BasicComponent(title = getString(R.string.first_use), summary = getString(R.string.first_use_summary))
                     }
                 }
@@ -332,10 +334,29 @@ class SettingsActivity : ComponentActivity() {
                                     selected = shortcut == SnapConfig.HOLD_DOWN, onClick = { saveShortcut(SnapConfig.HOLD_DOWN) }
                                 ),
                                 DropdownItem(
-                                    text = getString(R.string.shortcut_up), summary = getString(R.string.shortcut_up_hint),
+                                    text = getString(R.string.shortcut_toggle_down),
+                                    summary = getString(R.string.shortcut_toggle_down_hint),
+                                    selected = shortcut == SnapConfig.TOGGLE_DOWN, onClick = { saveShortcut(SnapConfig.TOGGLE_DOWN) }
+                                ),
+                                DropdownItem(
+                                    text = getString(R.string.shortcut_up),
+                                    summary = getString(R.string.shortcut_up_hint),
                                     selected = shortcut == SnapConfig.TOGGLE_UP, onClick = { saveShortcut(SnapConfig.TOGGLE_UP) }
                                 )
                             ))
+                        )
+                        val configuredDelay = shortcutDelay(shortcut)
+                        val durations = ((if (shortcut == SnapConfig.HOLD_DOWN) listOf(0) else emptyList()) +
+                            (100..3000 step 100).toList() + configuredDelay).distinct().sorted()
+                        WindowDropdownPreference(
+                            title = getString(R.string.shortcut_duration),
+                            items = durations.map { milliseconds ->
+                                if (milliseconds == 0) getString(R.string.shortcut_duration_system,
+                                    android.view.ViewConfiguration.getLongPressTimeout())
+                                else getString(R.string.shortcut_duration_ms, milliseconds)
+                            },
+                            selectedIndex = durations.indexOf(configuredDelay),
+                            onSelectedIndexChange = { index -> saveShortcutDuration(durations[index]) }
                         )
                         BasicComponent(
                             title = getString(R.string.save_folder), summary = destination,
@@ -352,6 +373,17 @@ class SettingsActivity : ComponentActivity() {
                             summary = getString(R.string.hide_icon_summary),
                             onCheckedChange = ::setIconHidden
                         )
+                        SwitchPreference(
+                            title = getString(R.string.diagnostics_recording), checked = diagnosticsEnabled,
+                            summary = getString(R.string.diagnostics_recording_hint),
+                            onCheckedChange = ::setDiagnosticLogging
+                        )
+                        if (diagnosticsEnabled) {
+                            ArrowPreference(
+                                title = getString(R.string.diagnostics),
+                                onClick = { startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) }
+                            )
+                        }
                         val languages = listOf("", "zh-CN", "zh-TW", "en", "de", "ru")
                         WindowDropdownPreference(
                             title = getString(R.string.language),
@@ -369,10 +401,6 @@ class SettingsActivity : ComponentActivity() {
                 item {
                     SmallTitle(getString(R.string.other_settings))
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            title = getString(R.string.diagnostics),
-                            onClick = { startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) }
-                        )
                         ArrowPreference(
                             title = getString(R.string.project_address),
                             onClick = ::openProject
@@ -429,6 +457,17 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private fun shortcutDelay(value: Int): Int = shortcutDurations[value] ?: if (value == SnapConfig.HOLD_DOWN) 0 else 1000
+
+    private fun saveShortcutDuration(value: Int) {
+        requestStop()
+        SnapConfig.prefs(this).edit {
+            putInt(ShortcutOptions.durationKey(shortcut), ShortcutOptions.duration(shortcut, value))
+        }
+        notifyConfigChanged()
+        refreshState()
+    }
+
     private fun saveShortcut(value: Int) {
         requestStop()
         SnapConfig.prefs(this).edit { putInt("shortcut", value) }
@@ -479,6 +518,18 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private fun setDiagnosticLogging(value: Boolean) {
+        AppLog.setEnabled(this, value)
+        try {
+            sendBroadcast(Intent(PolicyDiagnostics.ACTION).setPackage("android")
+                .putExtra(SnapConfig.DIAGNOSTICS_ENABLED, value))
+        } catch (error: RuntimeException) {
+            AppLog.w(HookEntry.TAG, "Cannot notify policy diagnostic switch", error)
+        }
+        notifyConfigChanged()
+        refreshState()
+    }
+
     private fun setIconHidden(value: Boolean) {
         try {
             packageManager.setComponentEnabledSetting(launcher(),
@@ -498,6 +549,8 @@ class SettingsActivity : ComponentActivity() {
         cameraId = config.cameraId
         photoFormat = config.photoFormat
         shortcut = config.shortcut
+        shortcutDurations = mapOf(SnapConfig.HOLD_DOWN to config.holdDownMs,
+            SnapConfig.TOGGLE_UP to config.toggleUpMs, SnapConfig.TOGGLE_DOWN to config.toggleDownMs)
         videoFps = config.videoFps
         videoSize = config.videoSize
         photoSize = config.photoSize
@@ -507,6 +560,7 @@ class SettingsActivity : ComponentActivity() {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED)
         val prefs = SnapConfig.prefs(this)
+        diagnosticsEnabled = prefs.getBoolean(SnapConfig.DIAGNOSTICS_ENABLED, false)
         val time = prefs.getLong("system_ready_at", 0)
         connection = if (time == 0L) getString(R.string.connection_waiting) else getString(R.string.connection_last,
             DateFormat.getDateTimeInstance(DateFormat.DEFAULT, DateFormat.DEFAULT, resources.configuration.locales[0]).format(Date(time)))

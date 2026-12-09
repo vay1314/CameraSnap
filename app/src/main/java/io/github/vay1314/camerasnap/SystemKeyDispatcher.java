@@ -43,6 +43,7 @@ final class SystemKeyDispatcher {
     private volatile boolean haveConfiguration;
     private boolean configLoading, configReloadRequested;
     private volatile int shortcut = SnapConfig.HOLD_DOWN;
+    private volatile int shortcutDelayMs;
     private final String hookDescription;
     private int retries;
     private long lastConfigWarningAt;
@@ -89,6 +90,10 @@ final class SystemKeyDispatcher {
             try {
                 diagnosticReceiver = new BroadcastReceiver() {
                     @Override public void onReceive(Context ctx, Intent intent) {
+                        if (intent.hasExtra(SnapConfig.DIAGNOSTICS_ENABLED)) {
+                            diagnostics.setEnabled(intent.getBooleanExtra(SnapConfig.DIAGNOSTICS_ENABLED, false));
+                            return;
+                        }
                         android.os.ResultReceiver reply = Build.VERSION.SDK_INT >= 33 ?
                                 intent.getParcelableExtra("reply", android.os.ResultReceiver.class) : intent.getParcelableExtra("reply");
                         boolean clear = intent.getBooleanExtra("clear", false);
@@ -142,7 +147,7 @@ final class SystemKeyDispatcher {
         configLoading = true;
         configWorker.post(() -> {
             long readStarted = SystemClock.elapsedRealtime();
-            android.util.Log.i(HookEntry.TAG, "Configuration read_started elapsed=" + readStarted);
+            if (diagnostics.isEnabled()) android.util.Log.i(HookEntry.TAG, "Configuration read_started elapsed=" + readStarted);
             android.os.Bundle state = null;
             RuntimeException failure = null;
             try {
@@ -154,7 +159,7 @@ final class SystemKeyDispatcher {
                 if (state == null || !state.containsKey("mode"))
                     throw new IllegalStateException("Configuration provider returned no state");
             } catch (RuntimeException e) { failure = e; }
-            android.util.Log.i(HookEntry.TAG, "Configuration readMs=" + (SystemClock.elapsedRealtime() - readStarted) +
+            if (diagnostics.isEnabled()) android.util.Log.i(HookEntry.TAG, "Configuration readMs=" + (SystemClock.elapsedRealtime() - readStarted) +
                     " success=" + (failure == null));
             diagnostics.record("configuration_read durationMs=" + (SystemClock.elapsedRealtime() - readStarted) +
                     " success=" + (failure == null) + (failure == null ? "" : " error=" + failure));
@@ -190,11 +195,15 @@ final class SystemKeyDispatcher {
             }
             return;
         }
+        diagnostics.setEnabled(state.getBoolean(SnapConfig.DIAGNOSTICS_ENABLED, false));
         if (captureSession != 0 && state.getLong("finished_session", 0) == captureSession) stopGesture();
-        if (mode != config.mode || shortcut != config.shortcut) stopGesture();
-        diagnostics.record("configuration_applied mode=" + config.mode + " shortcut=" + config.shortcut);
+        int configuredDelay = config.shortcutDuration(config.shortcut);
+        if (mode != config.mode || shortcut != config.shortcut || shortcutDelayMs != configuredDelay) stopGesture();
+        diagnostics.record("configuration_applied mode=" + config.mode + " shortcut=" + config.shortcut +
+                " configuredThresholdMs=" + configuredDelay);
+        shortcutDelayMs = configuredDelay;
         shortcut = config.shortcut;
-        gesture.setToggle(shortcut == SnapConfig.TOGGLE_UP);
+        gesture.setToggle(ShortcutOptions.isToggle(shortcut));
         mode = config.mode;
         lastConfigWarningAt = 0;
         haveConfiguration = true;
@@ -206,7 +215,7 @@ final class SystemKeyDispatcher {
             presses.discardWaiting();
             return;
         }
-        int selectedKey = shortcut == SnapConfig.TOGGLE_UP ? KeyEvent.KEYCODE_VOLUME_UP : KeyEvent.KEYCODE_VOLUME_DOWN;
+        int selectedKey = ShortcutOptions.keyCode(shortcut);
         ShortcutPress.Press pending = presses.resumeWaiting(selectedKey, SystemClock.uptimeMillis());
         presses.discardWaiting();
         if (pending != null) {
@@ -222,9 +231,9 @@ final class SystemKeyDispatcher {
             return;
         }
         gesturePress = press;
-        long due = press.downTime + (selectedShortcut == SnapConfig.TOGGLE_UP ? 1000 : ViewConfiguration.getLongPressTimeout());
-        diagnostics.record("press_armed key=" + press.key + " thresholdMs=" +
-                (selectedShortcut == SnapConfig.TOGGLE_UP ? 1000 : ViewConfiguration.getLongPressTimeout()));
+        long threshold = ShortcutOptions.holdMs(selectedShortcut, shortcutDelayMs, ViewConfiguration.getLongPressTimeout());
+        long due = press.downTime + threshold;
+        diagnostics.record("press_armed key=" + press.key + " thresholdMs=" + threshold);
         gesture.down(due - SystemClock.uptimeMillis());
         lockGuard.start();
     }
@@ -238,7 +247,7 @@ final class SystemKeyDispatcher {
         if (volumeEvent && event.getRepeatCount() == 0) {
             diagnostics.record("key=" + key + " action=" + (up ? "up" : "down") +
                     " heldMs=" + Math.max(0, event.getEventTime() - event.getDownTime()) +
-                    " thresholdMs=" + (shortcut == SnapConfig.TOGGLE_UP ? 1000 : ViewConfiguration.getLongPressTimeout()) +
+                    " thresholdMs=" + ShortcutOptions.holdMs(shortcut, shortcutDelayMs, ViewConfiguration.getLongPressTimeout()) +
                     " canceled=" + event.isCanceled() + " user=" + userId + " mode=" + mode +
                     " shortcut=" + shortcut + " ready=" + ready + " locked=" + eventLocked +
                     " lockState=" + lockGuard.state());
@@ -279,7 +288,7 @@ final class SystemKeyDispatcher {
             return false;
         }
         int selectedShortcut = shortcut;
-        int selectedKey = selectedShortcut == SnapConfig.TOGGLE_UP ? KeyEvent.KEYCODE_VOLUME_UP : KeyEvent.KEYCODE_VOLUME_DOWN;
+        int selectedKey = ShortcutOptions.keyCode(selectedShortcut);
         if (!ready) {
             if (volume && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 if (presses.hasOtherKey(key)) {
@@ -337,7 +346,7 @@ final class SystemKeyDispatcher {
 
     private void policyLog(int level, String message) {
         diagnostics.record(message);
-        module.log(level, HookEntry.TAG, message);
+        if (level >= Log.WARN || diagnostics.isEnabled()) module.log(level, HookEntry.TAG, message);
     }
 
     private void policyLog(int level, String message, Throwable error) {
@@ -368,7 +377,7 @@ final class SystemKeyDispatcher {
         captureSession = SystemClock.elapsedRealtimeNanos();
         captureTrace = new CaptureTrace(captureSession, gesturePress.elapsedTime, "policy", text -> {
             diagnostics.record(text);
-            android.util.Log.i(HookEntry.TAG, text);
+            if (diagnostics.isEnabled()) android.util.Log.i(HookEntry.TAG, text);
         });
         CaptureTrace timing = captureTrace;
         timing.mark("shortcut_recognized", "key=" + gesturePress.key);

@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">CameraSnap</string>
-    <string name="xposed_desc">锁屏时通过自选的音量键快捷方式拍照或录像，息屏、亮屏均可使用。</string>
+    <string name="xposed_desc">为 HyperOS 提供息屏拍照与录像等街拍功能。</string>
     <string name="text_join">%1$s\n%2$s</string>
     <string name="error_detail">%1$s · %2$s</string>
     <string name="system_connection">系统连接</string>
@@ -29,7 +29,7 @@
     <string name="photo_resolution">照片分辨率</string>
     <string name="automatic">自动</string>
     <string name="auto_size">自动 · %1$s</string>
-    <string name="auto_size_hint">优先选择约 1250 万像素、4:3 比例的照片。</string>
+    <string name="auto_size_hint">优先选择约 1250 万像素、比例为 4:3 的分辨率。</string>
     <string name="high_resolution_hint">高分辨率可能降低连拍速度。</string>
     <string name="photo_vibration">拍照振动</string>
     <string name="vibration_every">每张</string>
@@ -43,9 +43,9 @@
     <string name="change">修改</string>
     <string name="app_settings">应用设置</string>
     <string name="hide_icon">隐藏桌面图标</string>
-    <string name="hide_icon_summary">隐藏后可从相机设置的“街拍”入口打开。关闭此开关可恢复图标。</string>
+    <string name="hide_icon_summary">隐藏后，可从相机设置中的“街拍”或 CameraSnap 入口打开应用。关闭此开关可恢复桌面图标。</string>
     <string name="how_to_use">使用方法</string>
-    <string name="how_to_use_summary">锁屏时可使用所选快捷键，息屏、亮屏均可。音量下：按住开始拍摄，松开停止。音量上：按住至少 1 秒开始，再次按住至少 1 秒停止，松开后继续拍摄。解锁设备、按电源键或另一个音量键会停止拍摄；单纯亮屏或息屏不会停止。单次拍摄最长 1 小时。</string>
+    <string name="how_to_use_summary">锁屏时可使用所选快捷键，息屏、亮屏均可。按住拍摄模式使用音量下，达到触发时长后开始拍摄，松开停止。启停模式使用所选音量键，按住达到设定时长开始，再次按住相同时长停止；松开后继续拍摄。三种快捷键的触发时长可分别设置。解锁设备、按电源键或另一个音量键会停止拍摄；单纯亮屏或息屏不会停止。单次拍摄最长 1 小时。</string>
     <string name="first_use">首次使用</string>
     <string name="first_use_summary">在 LSPosed 中启用 CameraSnap，作用域勾选相机和系统框架，然后重启手机。拍照需要相机权限，录像还需要麦克风权限。</string>
     <string name="folder_missing">所选文件夹不存在。</string>
@@ -91,7 +91,7 @@
     <string name="session_failed">无法使用当前设置启动拍摄。</string>
     <string name="photo_failed">拍照失败：%1$d</string>
     <string name="photo_memory">内存不足，无法处理照片。请降低分辨率。</string>
-    <string name="photo_write">无法写入照片。</string>
+    <string name="photo_write">无法写入照片文件。</string>
     <string name="photos_saved">已保存 %1$d 张照片 · %2$s · %3$s · %4$s</string>
     <string name="photo_save_failed">照片保存失败：%1$s</string>
     <string name="video_create">无法创建视频文件。</string>
@@ -110,7 +110,7 @@
     <string name="video_saved">视频已保存到 %1$s</string>
     <string name="video_save_failed">视频保存失败：%1$s</string>
     <string name="no_video_size">当前摄像头没有可用的录像分辨率。</string>
-    <string name="no_compatible_video">当前摄像头没有兼容的 1080p 或 720p 录像分辨率。</string>
+    <string name="no_compatible_video">当前摄像头没有兼容的 4K、2.5K 或 1080P 录像分辨率。</string>
     <string name="no_preview">当前摄像头没有可用的预览分辨率。</string>
     <string name="no_back_camera">没有可用的后置摄像头。</string>
     <string name="no_photo_size">当前摄像头没有可用的照片分辨率。</string>
@@ -129,21 +129,21 @@
     <string name="other_settings">其他</string>
     <string name="project_address">项目地址</string>
     <string name="video_resolution">录像分辨率</string>
-    <string name="video_frame_rate_hint">按摄像头和分辨率提供可用帧率，录制后显示实际平均帧率。</string>
+    <string name="video_frame_rate_hint">可选帧率取决于摄像头和分辨率，录制结束后会显示实际平均帧率。</string>
     <string name="shortcut">拍摄快捷键</string>
-    <string name="shortcut_down">长按音量下</string>
-    <string name="shortcut_down_hint">锁屏时按住拍摄，松开停止。拍照时请按住至首张保存，过早松开可能无法获得照片；息屏、亮屏均可使用。</string>
-    <string name="shortcut_up">长按音量上 1 秒</string>
-    <string name="shortcut_up_hint">锁屏时按住至少 1 秒开始拍摄，再次按住至少 1 秒停止；松开后继续拍摄，息屏、亮屏均可使用。</string>
-    <string name="notification_stop_toggle">再次长按音量上键 1 秒，或点击“停止”结束拍摄。</string>
-    <string name="video_recording_toggle">正在录像，再次长按音量上键 1 秒停止。</string>
+    <string name="shortcut_down">按住音量下拍摄，松开停止</string>
+    <string name="shortcut_down_hint">按住音量下键拍摄，松开即停止。</string>
+    <string name="shortcut_up">长按音量上键拍摄，再次按住相同时长停止</string>
+    <string name="shortcut_up_hint">按住音量上键开始拍摄，再次按住相同时长停止。</string>
+    <string name="notification_stop_toggle">再次按住音量上键至少 %1$d 毫秒，或点击“停止”结束拍摄。</string>
+    <string name="video_recording_toggle">正在录像，再次按住音量上键至少 1 秒即可停止。</string>
     <string name="video_frame_rate">录像帧率</string>
     <string name="video_fps_value">%1$d 帧/秒</string>
     <string name="video_fps_result">目标 %1$d 帧/秒 · 实际平均 %2$.1f 帧/秒</string>
-    <string name="video_fps_unavailable">目标 %1$d 帧/秒 · 无法统计实际帧率</string>
-    <string name="video_resolution_fallback">已自动回退至 %1$s。</string>
+    <string name="video_fps_unavailable">目标 %1$d 帧/秒 · 无法计算实际帧率</string>
+    <string name="video_resolution_fallback">已自动改用 %1$s。</string>
     <string name="diagnostics">诊断日志</string>
-    <string name="diagnostics_hint">复现问题后，返回此处分享日志。日志包含快捷键、拍摄耗时和构建信息，不包含照片或视频。页面仅显示最近内容，分享时包含全部保留记录。</string>
+    <string name="diagnostics_hint">复现问题后，回到此处分享日志。日志记录按键操作、拍摄耗时和构建版本，不包含照片或视频。页面仅显示最近记录，分享的文件包含全部保留记录。</string>
     <string name="logs_loading">正在收集日志…</string>
     <string name="logs_system_ready">已获取系统端诊断日志</string>
     <string name="logs_system_missing">暂未获取系统端日志，仍可查看应用日志。更新模块后请重启设备再试。</string>
@@ -151,4 +151,16 @@
     <string name="logs_share">分享日志</string>
     <string name="logs_clear">清空日志</string>
     <string name="logs_failed">无法读取或分享诊断日志。</string>
+    <string name="shortcut_toggle_down">长按音量下键拍摄，再次按住相同时长停止</string>
+    <string name="notification_stop_toggle_down">再次按住音量下键至少 %1$d 毫秒，或点击“停止”结束拍摄。</string>
+    <string name="video_recording_toggle_down">正在录像，再次按住音量下键至少 1 秒即可停止。</string>
+    <string name="video_recording_toggle_timed">正在录像，再次按住音量上键至少 %1$d 毫秒即可停止。</string>
+    <string name="video_recording_toggle_down_timed">正在录像，再次按住音量下键至少 %1$d 毫秒即可停止。</string>
+    <string name="shortcut_duration">触发时长</string>
+    <string name="shortcut_duration_ms">%1$d 毫秒</string>
+    <string name="shortcut_duration_system">跟随系统（%1$d 毫秒）</string>
+    <string name="shortcut_duration_hint">每种快捷键分别保存时长。启停模式的开始和停止使用同一时长；此设置不包含相机启动和照片保存耗时。</string>
+    <string name="shortcut_toggle_down_hint">按住音量下键开始拍摄，再次按住相同时长停止。</string>
+    <string name="diagnostics_recording">记录诊断日志</string>
+    <string name="diagnostics_recording_hint">记录按键操作和拍摄过程，便于查看、分享和排查问题。</string>
 </resources>

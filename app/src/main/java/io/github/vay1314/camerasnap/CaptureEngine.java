@@ -573,8 +573,7 @@ final class CaptureEngine {
             recording = true;
             main.postDelayed(checkRecordingSpace, 5000);
             vibrateShort("video_started");
-            SnapConfig.status(context, AppText.of(config.shortcut == SnapConfig.TOGGLE_UP ?
-                    R.string.video_recording_toggle : R.string.video_recording).then(videoNote));
+            SnapConfig.status(context, AppText.of(ShortcutOptions.recordingHint(config.shortcut), config.shortcutDuration(config.shortcut)).then(videoNote));
         } catch (Exception e) { if (!fallbackVideoSession(e)) fail(e); }
     }
 
