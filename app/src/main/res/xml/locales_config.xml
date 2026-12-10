@@ -4,4 +4,5 @@
     <locale android:name="zh-TW" />
     <locale android:name="de" />
     <locale android:name="ru" />
+    <locale android:name="tr" />
 </locale-config>

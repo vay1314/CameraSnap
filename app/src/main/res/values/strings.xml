@@ -163,4 +163,5 @@
     <string name="shortcut_toggle_down_hint">Hold Volume Down to start capture. Hold it again for the same duration to stop.</string>
     <string name="diagnostics_recording">Record diagnostic logs</string>
     <string name="diagnostics_recording_hint">Record button presses and capture activity for troubleshooting. Logs can be viewed and shared.</string>
+    <string name="language_tr">Türkçe</string>
 </resources>

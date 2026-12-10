@@ -163,4 +163,5 @@
     <string name="shortcut_toggle_down_hint">Удерживайте кнопку уменьшения громкости, чтобы начать съёмку. Для остановки удерживайте её ещё раз столько же.</string>
     <string name="diagnostics_recording">Записывать диагностический журнал</string>
     <string name="diagnostics_recording_hint">Записывать нажатия кнопок и ход съёмки для поиска неполадок. Журнал можно просмотреть и отправить.</string>
+    <string name="language_tr">Türkçe</string>
 </resources>

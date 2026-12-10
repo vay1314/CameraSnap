@@ -384,14 +384,14 @@ class SettingsActivity : ComponentActivity() {
                                 onClick = { startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) }
                             )
                         }
-                        val languages = listOf("", "zh-CN", "zh-TW", "en", "de", "ru")
+                        val languages = listOf("", "zh-CN", "zh-TW", "en", "de", "ru", "tr")
                         WindowDropdownPreference(
                             title = getString(R.string.language),
                             items = listOf(
                                 getString(R.string.language_system),
                                 getString(R.string.language_zh_cn), getString(R.string.language_zh_tw),
                                 getString(R.string.language_en), getString(R.string.language_de),
-                                getString(R.string.language_ru)
+                                getString(R.string.language_ru), getString(R.string.language_tr)
                             ),
                             selectedIndex = languages.indexOf(language).coerceAtLeast(0),
                             onSelectedIndexChange = { index -> selectLanguage(languages[index]) }

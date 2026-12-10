@@ -163,4 +163,5 @@
     <string name="shortcut_toggle_down_hint">按住音量下键开始拍摄，再次按住相同时长停止。</string>
     <string name="diagnostics_recording">记录诊断日志</string>
     <string name="diagnostics_recording_hint">记录按键操作和拍摄过程，便于查看、分享和排查问题。</string>
+    <string name="language_tr">Türkçe</string>
 </resources>

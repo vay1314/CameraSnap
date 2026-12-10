@@ -24,6 +24,7 @@ final class AppLanguage {
             case "en": return "en";
             case "de": return "de";
             case "ru": return "ru";
+            case "tr": return "tr";
             default: return "";
         }
     }

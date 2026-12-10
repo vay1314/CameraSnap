@@ -163,4 +163,5 @@
     <string name="shortcut_toggle_down_hint">Halte die Leiser-Taste gedrückt, um die Aufnahme zu starten. Halte sie zum Stoppen erneut genauso lange gedrückt.</string>
     <string name="diagnostics_recording">Diagnoseprotokoll aufzeichnen</string>
     <string name="diagnostics_recording_hint">Zeichnet Tastenbetätigungen und den Aufnahmeablauf zur Fehlersuche auf. Das Protokoll lässt sich ansehen und teilen.</string>
+    <string name="language_tr">Türkçe</string>
 </resources>

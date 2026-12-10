@@ -163,4 +163,5 @@
     <string name="shortcut_toggle_down_hint">按住音量降低鍵開始拍攝，再次按住相同時間停止。</string>
     <string name="diagnostics_recording">記錄診斷資訊</string>
     <string name="diagnostics_recording_hint">記錄按鍵操作與拍攝過程，方便查看、分享與排查問題。</string>
+    <string name="language_tr">Türkçe</string>
 </resources>

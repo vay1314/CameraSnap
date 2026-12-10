@@ -17,6 +17,11 @@ public class AppLanguageTest {
         assertEquals("ru", AppLanguage.normalize("ru-RU"));
     }
 
+    @Test public void turkishRegionalVariantsUseTurkishTranslation() {
+        for (String tag : new String[]{"tr", "tr-TR", "tr-CY", "TR-tr"})
+            assertEquals("tr", AppLanguage.normalize(tag));
+    }
+
     @Test public void traditionalChineseRegionsUseTraditionalTranslation() {
         for (String tag : new String[]{"zh-TW", "zh-HK", "zh-MO", "zh-Hant"})
             assertEquals("zh-TW", AppLanguage.normalize(tag));
