@@ -6,6 +6,15 @@ tag="$2"
 title="$3"
 notes="${4:-}"
 target="${5:-}"
+release_type="${6:-latest}"
+case "$release_type" in
+  latest) release_flags=(--prerelease=false --latest=true) ;;
+  prerelease) release_flags=(--prerelease=true --latest=false) ;;
+  *)
+    printf '::error::不支持的发布类型：%s\n' "$release_type"
+    exit 1
+    ;;
+esac
 shopt -s nullglob
 apks=(build/signed-apk/*.apk)
 if (( ${#apks[@]} == 0 )); then
@@ -38,14 +47,14 @@ PY
       pending+=("$apk")
     fi
   done
-  edit=(--repo "$repository" --title "$title")
+  edit=(--repo "$repository" --title "$title" "${release_flags[@]}")
   if [[ -n "$notes" ]]; then edit+=(--notes-file "$notes"); fi
   gh release edit "$tag" "${edit[@]}"
   if (( ${#pending[@]} > 0 )); then
     gh release upload "$tag" "${pending[@]}" --repo "$repository"
   fi
 else
-  create=(--repo "$repository" --title "$title")
+  create=(--repo "$repository" --title "$title" "${release_flags[@]}")
   if [[ -n "$target" ]]; then create+=(--target "$target"); fi
   if [[ -n "$notes" ]]; then create+=(--notes-file "$notes"); else create+=(--generate-notes); fi
   gh release create "$tag" "${apks[@]}" "${create[@]}"

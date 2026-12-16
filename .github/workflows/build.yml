@@ -2,6 +2,20 @@ name: 手动构建 APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release_type:
+        description: 发布类型
+        type: choice
+        required: true
+        default: 最新发行版
+        options:
+          - 最新发行版
+          - 预发行版
+      publish_to_xposed:
+        description: 同步发布到 Xposed 模块仓库
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: write
@@ -114,20 +128,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_NAME: ${{ steps.release.outputs.name }}
+          RELEASE_TYPE: ${{ inputs.release_type == '预发行版' && 'prerelease' || 'latest' }}
         run: |
-          bash .github/scripts/publish-release.sh "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$RELEASE_NAME" "" "$GITHUB_SHA"
+          bash .github/scripts/publish-release.sh "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$RELEASE_NAME" "" "$GITHUB_SHA" "$RELEASE_TYPE"
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""' > build/release-notes.md
 
       - name: 同步到 Xposed Modules Repository
+        if: ${{ inputs.publish_to_xposed }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.MODULES_REPO_TOKEN }}
           MODULE_REPOSITORY: Xposed-Modules-Repo/io.github.vay1314.camerasnap
           RELEASE_TAG: ${{ steps.release.outputs.module_tag }}
           RELEASE_NAME: ${{ steps.release.outputs.module_name }}
+          RELEASE_TYPE: ${{ inputs.release_type == '预发行版' && 'prerelease' || 'latest' }}
         run: |
           if [[ -z "$GH_TOKEN" ]]; then
             printf '::error::请配置有模块仓库写入权限的 Secret：MODULES_REPO_TOKEN\n'
             exit 1
           fi
-          bash .github/scripts/publish-release.sh "$MODULE_REPOSITORY" "$RELEASE_TAG" "$RELEASE_NAME" build/release-notes.md
+          bash .github/scripts/publish-release.sh "$MODULE_REPOSITORY" "$RELEASE_TAG" "$RELEASE_NAME" build/release-notes.md "" "$RELEASE_TYPE"
