@@ -19,6 +19,7 @@ final class SnapConfig {
     static final int HOLD_DOWN = ShortcutOptions.HOLD_DOWN, TOGGLE_UP = ShortcutOptions.TOGGLE_UP,
             TOGGLE_DOWN = ShortcutOptions.TOGGLE_DOWN;
     final int shortcut;
+    final ShortcutScope shortcutScope;
     final int holdDownMs, toggleUpMs, toggleDownMs;
     final String videoSize;
     final int videoFps;
@@ -60,6 +61,14 @@ final class SnapConfig {
     SnapConfig(int mode, String cameraId, String savePath, String saveTree, String saveTreeName,
             String photoFormat, String photoSize, int photoVibration, String videoSize, int shortcut, int videoFps,
             int holdDownMs, int toggleUpMs, int toggleDownMs) {
+        this(mode, cameraId, savePath, saveTree, saveTreeName, photoFormat, photoSize, photoVibration,
+                videoSize, shortcut, videoFps, holdDownMs, toggleUpMs, toggleDownMs, ShortcutScope.DEFAULT);
+    }
+
+    SnapConfig(int mode, String cameraId, String savePath, String saveTree, String saveTreeName,
+            String photoFormat, String photoSize, int photoVibration, String videoSize, int shortcut, int videoFps,
+            int holdDownMs, int toggleUpMs, int toggleDownMs, ShortcutScope shortcutScope) {
+        this.shortcutScope = shortcutScope;
         this.holdDownMs = ShortcutOptions.duration(HOLD_DOWN, holdDownMs);
         this.toggleUpMs = ShortcutOptions.duration(TOGGLE_UP, toggleUpMs);
         this.toggleDownMs = ShortcutOptions.duration(TOGGLE_DOWN, toggleDownMs);
@@ -116,7 +125,9 @@ final class SnapConfig {
                 pref.getString("video_size", ""), pref.getInt("shortcut", HOLD_DOWN), pref.getInt("video_fps", VideoOptions.DEFAULT_FPS),
                 pref.getInt(ShortcutOptions.durationKey(HOLD_DOWN), 0),
                 pref.getInt(ShortcutOptions.durationKey(TOGGLE_UP), 1000),
-                pref.getInt(ShortcutOptions.durationKey(TOGGLE_DOWN), 1000));
+                pref.getInt(ShortcutOptions.durationKey(TOGGLE_DOWN), 1000),
+                new ShortcutScope(pref.getBoolean(ShortcutScope.SCREEN_OFF_KEY, true),
+                        pref.getBoolean(ShortcutScope.SCREEN_ON_KEY, true)));
     }
 
     static SnapConfig fromBundle(Bundle bundle) {
@@ -128,13 +139,17 @@ final class SnapConfig {
                         bundle.getString("video_size", ""), bundle.getInt("shortcut", HOLD_DOWN), bundle.getInt("video_fps", VideoOptions.DEFAULT_FPS),
                         bundle.getInt(ShortcutOptions.durationKey(HOLD_DOWN), 0),
                         bundle.getInt(ShortcutOptions.durationKey(TOGGLE_UP), 1000),
-                        bundle.getInt(ShortcutOptions.durationKey(TOGGLE_DOWN), 1000));
+                        bundle.getInt(ShortcutOptions.durationKey(TOGGLE_DOWN), 1000),
+                        new ShortcutScope(bundle.getBoolean(ShortcutScope.SCREEN_OFF_KEY, true),
+                                bundle.getBoolean(ShortcutScope.SCREEN_ON_KEY, true)));
     }
 
     Bundle toBundle() {
         Bundle bundle = new Bundle();
         bundle.putInt("video_fps", videoFps);
         bundle.putInt("shortcut", shortcut);
+        bundle.putBoolean(ShortcutScope.SCREEN_OFF_KEY, shortcutScope.screenOff);
+        bundle.putBoolean(ShortcutScope.SCREEN_ON_KEY, shortcutScope.screenOn);
         bundle.putInt(ShortcutOptions.durationKey(HOLD_DOWN), holdDownMs);
         bundle.putInt(ShortcutOptions.durationKey(TOGGLE_UP), toggleUpMs);
         bundle.putInt(ShortcutOptions.durationKey(TOGGLE_DOWN), toggleDownMs);

@@ -115,6 +115,7 @@ public final class SnapService extends Service {
                     checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
                     (config.mode == SnapConfig.VIDEO && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)) {
                 trace.mark("start_rejected", "lock=" + lockGuard.state() + " mode=" + config.mode +
+                        " screenOff=" + config.shortcutScope.screenOff + " screenOn=" + config.shortcutScope.screenOn +
                         " cameraPermission=" + checkSelfPermission(Manifest.permission.CAMERA) +
                         " microphonePermission=" + checkSelfPermission(Manifest.permission.RECORD_AUDIO));
                 SnapConfig.status(this, R.string.start_check);

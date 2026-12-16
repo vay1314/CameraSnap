@@ -45,7 +45,7 @@
     <string name="hide_icon">Hide launcher icon</string>
     <string name="hide_icon_summary">You can still open CameraSnap from the Street snap or CameraSnap entry in the camera settings. Turn this off to restore the launcher icon.</string>
     <string name="how_to_use">How to use</string>
-    <string name="how_to_use_summary">Use your selected shortcut while the phone is locked, with the screen on or off. In hold-to-capture mode, hold Volume Down until capture starts and release to stop. In toggle mode, hold the selected volume button for the configured duration to start, then hold it again for the same duration to stop. Capture continues after you release the button. Each shortcut has its own hold duration. Unlocking the phone, pressing Power or the other volume button stops capture. Turning the screen on or off alone does not stop it. Maximum duration: 1 hour.</string>
+    <string name="how_to_use_summary">Use your selected shortcut while the phone is locked, in the screen states you have enabled. In hold-to-capture mode, hold Volume Down until capture starts and release to stop. In toggle mode, hold the selected volume button for the configured duration to start, then hold it again for the same duration to stop. Capture continues after you release the button. Each shortcut has its own hold duration. Unlocking the phone, pressing Power or the other volume button stops capture. Once capture has started, turning the screen on or off does not stop it. Maximum duration: 1 hour.</string>
     <string name="first_use">Getting started</string>
     <string name="first_use_summary">Enable CameraSnap in LSPosed, add the camera app and System Framework to its scope, then restart your phone. Camera access is required; video recording also needs microphone access.</string>
     <string name="folder_missing">The selected folder does not exist.</string>
@@ -77,7 +77,7 @@
     <string name="notification_stop_hint">Release Volume Down or tap Stop to finish.</string>
     <string name="stop">Stop</string>
     <string name="thermal_stop">Capture stopped because the device is too hot.</string>
-    <string name="start_check">Capture did not start. Select a capture mode, allow the required permissions and make sure the phone is locked.</string>
+    <string name="start_check">Capture did not start. Select a capture mode, allow the required permissions and make sure the phone is locked and shortcuts are enabled for its current screen state.</string>
     <string name="start_hot">Capture did not start. Wait for the device to cool down.</string>
     <string name="start_failed">Could not start capture: %1$s</string>
     <string name="photo_timeout">The camera took too long to return a photo.</string>
@@ -164,4 +164,7 @@
     <string name="diagnostics_recording">Record diagnostic logs</string>
     <string name="diagnostics_recording_hint">Record button presses and capture activity for troubleshooting. Logs can be viewed and shared.</string>
     <string name="language_tr">Türkçe</string>
+    <string name="shortcut_screen_off">Shortcut while locked, screen off</string>
+    <string name="shortcut_screen_on">Shortcut while locked, screen on</string>
+    <string name="shortcut_scope_hint">Controls new captures only. When disabled and no capture is active, the volume buttons work normally. Screen changes do not stop an ongoing capture.</string>
 </resources>

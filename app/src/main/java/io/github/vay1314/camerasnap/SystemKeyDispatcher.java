@@ -13,6 +13,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Build;
 import android.os.SystemClock;
+import android.os.PowerManager;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.ViewConfiguration;
@@ -44,6 +45,7 @@ final class SystemKeyDispatcher {
     private boolean configLoading, configReloadRequested;
     private volatile int shortcut = SnapConfig.HOLD_DOWN;
     private volatile int shortcutDelayMs;
+    private volatile ShortcutScope shortcutScope = ShortcutScope.DEFAULT;
     private final String hookDescription;
     private int retries;
     private long lastConfigWarningAt;
@@ -52,6 +54,7 @@ final class SystemKeyDispatcher {
     private final Runnable pendingTimeout = presses::discardWaiting;
     private BoundCapture capture;
     private long captureSession;
+    private volatile boolean captureActive;
     private CaptureTrace captureTrace;
     private final Runnable captureTimeout = this::cancelCapture;
 
@@ -81,7 +84,7 @@ final class SystemKeyDispatcher {
                     diagnostics.record("lock_query_failed " + android.util.Log.getStackTraceString(error));
                     policyLog(Log.WARN,
                             "Policy lock state unavailable; capture blocked, service lookup will retry", error);
-                }), new CaptureLockGuard.Scheduler() {
+                }), this::gestureAllowed, new CaptureLockGuard.Scheduler() {
             @Override public void schedule(Runnable task, long delay) { worker.postDelayed(task, delay); }
             @Override public void cancel(Runnable task) { worker.removeCallbacks(task); }
         }, this::onLockLost);
@@ -126,7 +129,7 @@ final class SystemKeyDispatcher {
                     @Override public void onReceive(Context ctx, Intent intent) {
                         String action = intent.getAction();
                         if (Intent.ACTION_USER_PRESENT.equals(action) || "android.intent.action.USER_SWITCHED".equals(action) ||
-                                !lockGuard.isLocked()) {
+                                !lockGuard.isCaptureAllowed()) {
                             diagnostics.record("capture_canceled broadcast=" + action + " lock=" + lockGuard.state());
                             cancelCapture();
                         }
@@ -199,8 +202,10 @@ final class SystemKeyDispatcher {
         if (captureSession != 0 && state.getLong("finished_session", 0) == captureSession) stopGesture();
         int configuredDelay = config.shortcutDuration(config.shortcut);
         if (mode != config.mode || shortcut != config.shortcut || shortcutDelayMs != configuredDelay) stopGesture();
+        shortcutScope = config.shortcutScope;
         diagnostics.record("configuration_applied mode=" + config.mode + " shortcut=" + config.shortcut +
-                " configuredThresholdMs=" + configuredDelay);
+                " configuredThresholdMs=" + configuredDelay + " screenOff=" + shortcutScope.screenOff +
+                " screenOn=" + shortcutScope.screenOn);
         shortcutDelayMs = configuredDelay;
         shortcut = config.shortcut;
         gesture.setToggle(ShortcutOptions.isToggle(shortcut));
@@ -211,7 +216,7 @@ final class SystemKeyDispatcher {
         retries = 0;
         worker.removeCallbacks(refresh);
         worker.removeCallbacks(pendingTimeout);
-        if (mode == SnapConfig.OFF || !lockGuard.isLocked()) {
+        if (mode == SnapConfig.OFF || !lockGuard.isCaptureAllowed()) {
             presses.discardWaiting();
             return;
         }
@@ -226,7 +231,7 @@ final class SystemKeyDispatcher {
 
     private void beginPress(ShortcutPress.Press press, int selectedShortcut) {
         if (closed || !ready || mode == SnapConfig.OFF || shortcut != selectedShortcut ||
-                !presses.isHeld(press) || !lockGuard.isLocked()) {
+                !presses.isHeld(press) || !lockGuard.isCaptureAllowed()) {
             diagnostics.record("press_not_armed ready=" + ready + " mode=" + mode + " lock=" + lockGuard.state());
             return;
         }
@@ -243,6 +248,7 @@ final class SystemKeyDispatcher {
         int key = event.getKeyCode();
         boolean up = event.getAction() == KeyEvent.ACTION_UP;
         boolean eventLocked = lockGuard.isLocked();
+        boolean eventAllowed = eventLocked && gestureAllowed();
         boolean volumeEvent = key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP;
         if (volumeEvent && event.getRepeatCount() == 0) {
             diagnostics.record("key=" + key + " action=" + (up ? "up" : "down") +
@@ -250,14 +256,15 @@ final class SystemKeyDispatcher {
                     " thresholdMs=" + ShortcutOptions.holdMs(shortcut, shortcutDelayMs, ViewConfiguration.getLongPressTimeout()) +
                     " canceled=" + event.isCanceled() + " user=" + userId + " mode=" + mode +
                     " shortcut=" + shortcut + " ready=" + ready + " locked=" + eventLocked +
-                    " lockState=" + lockGuard.state());
+                    " lockState=" + lockGuard.state() + " captureAllowed=" + eventAllowed + " captureActive=" + captureActive +
+                    " screenOff=" + shortcutScope.screenOff + " screenOn=" + shortcutScope.screenOn);
         }
         if (up) {
             ShortcutPress.Press released = presses.release(key, event.getDownTime());
             if (released != null && (released.claimed || released.dispatched)) {
-                boolean canceled = event.isCanceled() || userId != 0 || !eventLocked;
+                boolean canceled = event.isCanceled() || userId != 0 || !eventAllowed;
                 worker.post(() -> {
-                    if (canceled || !lockGuard.isLocked()) {
+                    if (canceled || !lockGuard.isCaptureAllowed()) {
                         diagnostics.record("release_canceled lock=" + lockGuard.state());
                         cancelCapture();
                     } else {
@@ -270,15 +277,17 @@ final class SystemKeyDispatcher {
             }
         }
         if (event.getRepeatCount() > 0 && presses.isClaimed(key, event.getDownTime())) {
-            if (userId != 0 || !eventLocked) worker.post(this::cancelCapture);
+            if (userId != 0 || !eventAllowed) worker.post(this::cancelCapture);
             return true;
         }
         boolean volume = key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP;
-        if (userId != 0 || !eventLocked) {
+        if (userId != 0 || !eventAllowed) {
             if (volume && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
                 logRejectedKey(key, userId);
             presses.cancel();
             worker.post(this::cancelCapture);
+            if (userId == 0 && eventLocked && volume && !up && event.getRepeatCount() == 0 && !ready)
+                worker.post(this::reload);
             return false;
         }
         if (key == KeyEvent.KEYCODE_POWER) {
@@ -333,9 +342,27 @@ final class SystemKeyDispatcher {
         return false;
     }
 
+    private boolean gestureAllowed() {
+        return gestureAllowed(captureActive);
+    }
+
+    private boolean gestureAllowed(boolean active) {
+        try {
+            return shortcutScope.allowsControl(active, () -> {
+                PowerManager power = context.getSystemService(PowerManager.class);
+                if (power == null) throw new IllegalStateException("Power service is not ready");
+                return power.isInteractive();
+            });
+        } catch (RuntimeException e) {
+            diagnostics.record("screen_state_unavailable " + e);
+            return false;
+        }
+    }
+
     private void logRejectedKey(int key, int userId) {
         diagnostics.record("shortcut_rejected key=" + key + " user=" + userId + " lock=" + lockGuard.state() +
-                " ready=" + ready + " mode=" + mode + " shortcut=" + shortcut);
+                " ready=" + ready + " mode=" + mode + " shortcut=" + shortcut +
+                " screenOff=" + shortcutScope.screenOff + " screenOn=" + shortcutScope.screenOn);
         long now = SystemClock.elapsedRealtime();
         if (lastKeyWarningAt >= 0 && now - lastKeyWarningAt < 5000) return;
         lastKeyWarningAt = now;
@@ -355,7 +382,7 @@ final class SystemKeyDispatcher {
     }
 
     private void onLockLost() {
-        diagnostics.record("capture_canceled lock=" + lockGuard.state());
+        diagnostics.record("capture_canceled lock=" + lockGuard.state() + " screenAllowed=" + gestureAllowed(false));
         cancelCapture();
     }
 
@@ -372,9 +399,13 @@ final class SystemKeyDispatcher {
     }
 
     private void startCapture() {
-        if (closed || !ready || mode == SnapConfig.OFF || !lockGuard.isLocked()) return;
+        if (closed || !ready || mode == SnapConfig.OFF || !lockGuard.isCaptureAllowed()) {
+            gesture.cancel();
+            return;
+        }
         stopCapture();
         captureSession = SystemClock.elapsedRealtimeNanos();
+        captureActive = true;
         captureTrace = new CaptureTrace(captureSession, gesturePress.elapsedTime, "policy", text -> {
             diagnostics.record(text);
             if (diagnostics.isEnabled()) android.util.Log.i(HookEntry.TAG, text);
@@ -414,7 +445,7 @@ final class SystemKeyDispatcher {
             }
 
             @Override public void start() {
-                if (closed || !ready || mode == SnapConfig.OFF || !lockGuard.isLocked())
+                if (closed || !ready || mode == SnapConfig.OFF || !lockGuard.isCaptureAllowed())
                     throw new IllegalStateException("Capture gesture is no longer eligible");
                 timing.mark("service_bound", "");
                 configWorker.post(() -> diagnostics.flush(context));
@@ -454,6 +485,7 @@ final class SystemKeyDispatcher {
     }
 
     private void stopCapture() {
+        captureActive = false;
         if (captureTrace != null) {
             captureTrace.mark("policy_stop", "keyHeld=" + presses.isHeld(gesturePress) + " locked=" + lockGuard.isLocked());
             captureTrace = null;

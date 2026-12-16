@@ -45,7 +45,7 @@
     <string name="hide_icon">App-Symbol ausblenden</string>
     <string name="hide_icon_summary">CameraSnap lässt sich weiterhin über den entsprechenden Eintrag in den Kameraeinstellungen öffnen. Deaktiviere diesen Schalter, um das App-Symbol wieder einzublenden.</string>
     <string name="how_to_use">Bedienung</string>
-    <string name="how_to_use_summary">Verwende die gewählte Aufnahmetaste bei gesperrtem Smartphone, bei ein- oder ausgeschaltetem Display. Halte im Modus mit gedrückt gehaltener Taste die Leiser-Taste, bis die Aufnahme beginnt; beim Loslassen endet sie. Bei den beiden anderen Optionen hältst du die gewählte Lautstärketaste für die eingestellte Dauer gedrückt, um zu starten, und erneut genauso lange, um zu stoppen. Nach dem Loslassen läuft die Aufnahme weiter. Die Dauer lässt sich für jede Option einzeln einstellen. Entsperren oder ein Druck auf die Ein/Aus-Taste oder die andere Lautstärketaste beendet die Aufnahme. Das bloße Ein- oder Ausschalten des Displays beendet sie nicht. Maximale Dauer: 1 Stunde.</string>
+    <string name="how_to_use_summary">Verwende die gewählte Aufnahmetaste bei gesperrtem Smartphone in den aktivierten Displayzuständen. Halte im Modus mit gedrückt gehaltener Taste die Leiser-Taste, bis die Aufnahme beginnt; beim Loslassen endet sie. Bei den beiden anderen Optionen hältst du die gewählte Lautstärketaste für die eingestellte Dauer gedrückt, um zu starten, und erneut genauso lange, um zu stoppen. Nach dem Loslassen läuft die Aufnahme weiter. Die Dauer lässt sich für jede Option einzeln einstellen. Entsperren oder ein Druck auf die Ein/Aus-Taste oder die andere Lautstärketaste beendet die Aufnahme. Eine laufende Aufnahme wird durch das Ein- oder Ausschalten des Displays nicht beendet. Maximale Dauer: 1 Stunde.</string>
     <string name="first_use">Erste Schritte</string>
     <string name="first_use_summary">Aktiviere CameraSnap in LSPosed, wähle die Kamera-App und das System-Framework als Geltungsbereich aus und starte das Smartphone neu. Für Fotos ist Kamerazugriff erforderlich, für Videos zusätzlich Mikrofonzugriff.</string>
     <string name="folder_missing">Der ausgewählte Ordner existiert nicht.</string>
@@ -77,7 +77,7 @@
     <string name="notification_stop_hint">Leiser-Taste loslassen oder auf „Stopp“ tippen.</string>
     <string name="stop">Stopp</string>
     <string name="thermal_stop">Aufnahme wegen Überhitzung beendet.</string>
-    <string name="start_check">Die Aufnahme wurde nicht gestartet. Wähle einen Aufnahmemodus, erteile die erforderlichen Berechtigungen und vergewissere dich, dass das Smartphone gesperrt ist.</string>
+    <string name="start_check">Die Aufnahme wurde nicht gestartet. Wähle einen Aufnahmemodus, erteile die erforderlichen Berechtigungen und prüfe, ob das Smartphone gesperrt und die Aufnahmetaste für den aktuellen Displayzustand aktiviert ist.</string>
     <string name="start_hot">Die Aufnahme wurde nicht gestartet. Warte, bis das Gerät abgekühlt ist.</string>
     <string name="start_failed">Aufnahme konnte nicht gestartet werden: %1$s</string>
     <string name="photo_timeout">Zeitüberschreitung beim Warten auf ein Foto.</string>
@@ -164,4 +164,7 @@
     <string name="diagnostics_recording">Diagnoseprotokoll aufzeichnen</string>
     <string name="diagnostics_recording_hint">Zeichnet Tastenbetätigungen und den Aufnahmeablauf zur Fehlersuche auf. Das Protokoll lässt sich ansehen und teilen.</string>
     <string name="language_tr">Türkçe</string>
+    <string name="shortcut_screen_off">Aufnahmetaste bei gesperrtem Gerät und ausgeschaltetem Display</string>
+    <string name="shortcut_screen_on">Aufnahmetaste bei gesperrtem Gerät und eingeschaltetem Display</string>
+    <string name="shortcut_scope_hint">Gilt nur für neue Aufnahmen. Wenn deaktiviert und keine Aufnahme läuft, funktionieren die Lautstärketasten wie gewohnt. Ein Displaywechsel beendet keine laufende Aufnahme.</string>
 </resources>

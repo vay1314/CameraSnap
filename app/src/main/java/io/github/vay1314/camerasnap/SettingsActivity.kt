@@ -56,6 +56,8 @@ class SettingsActivity : ComponentActivity() {
     private var cameraId by mutableStateOf("")
     private var photoFormat by mutableStateOf(PhotoOptions.JPEG)
     private var shortcut by mutableIntStateOf(SnapConfig.HOLD_DOWN)
+    private var shortcutScreenOff by mutableStateOf(true)
+    private var shortcutScreenOn by mutableStateOf(true)
     private var shortcutDurations by mutableStateOf(mapOf(SnapConfig.HOLD_DOWN to 0,
         SnapConfig.TOGGLE_UP to 1000, SnapConfig.TOGGLE_DOWN to 1000))
     private var videoFps by mutableIntStateOf(VideoOptions.DEFAULT_FPS)
@@ -358,6 +360,16 @@ class SettingsActivity : ComponentActivity() {
                             selectedIndex = durations.indexOf(configuredDelay),
                             onSelectedIndexChange = { index -> saveShortcutDuration(durations[index]) }
                         )
+                        SwitchPreference(
+                            title = getString(R.string.shortcut_screen_off), checked = shortcutScreenOff,
+                            summary = getString(R.string.shortcut_scope_hint),
+                            onCheckedChange = { saveShortcutScope(ShortcutScope.SCREEN_OFF_KEY, it) }
+                        )
+                        SwitchPreference(
+                            title = getString(R.string.shortcut_screen_on), checked = shortcutScreenOn,
+                            summary = getString(R.string.shortcut_scope_hint),
+                            onCheckedChange = { saveShortcutScope(ShortcutScope.SCREEN_ON_KEY, it) }
+                        )
                         BasicComponent(
                             title = getString(R.string.save_folder), summary = destination,
                             onClick = ::chooseDestination,
@@ -468,6 +480,12 @@ class SettingsActivity : ComponentActivity() {
         refreshState()
     }
 
+    private fun saveShortcutScope(key: String, enabled: Boolean) {
+        SnapConfig.prefs(this).edit { putBoolean(key, enabled) }
+        notifyConfigChanged()
+        refreshState()
+    }
+
     private fun saveShortcut(value: Int) {
         requestStop()
         SnapConfig.prefs(this).edit { putInt("shortcut", value) }
@@ -549,6 +567,8 @@ class SettingsActivity : ComponentActivity() {
         cameraId = config.cameraId
         photoFormat = config.photoFormat
         shortcut = config.shortcut
+        shortcutScreenOff = config.shortcutScope.screenOff
+        shortcutScreenOn = config.shortcutScope.screenOn
         shortcutDurations = mapOf(SnapConfig.HOLD_DOWN to config.holdDownMs,
             SnapConfig.TOGGLE_UP to config.toggleUpMs, SnapConfig.TOGGLE_DOWN to config.toggleDownMs)
         videoFps = config.videoFps

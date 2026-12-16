@@ -45,7 +45,7 @@
     <string name="hide_icon">Ana ekran simgesini gizle</string>
     <string name="hide_icon_summary">Simge gizliyken CameraSnap uygulamasını kamera ayarlarındaki ilgili seçenekten açabilirsiniz. Simgeyi geri getirmek için bu seçeneği kapatın.</string>
     <string name="how_to_use">Nasıl kullanılır?</string>
-    <string name="how_to_use_summary">Seçtiğiniz kısayolu telefon kilitliyken, ekran açık veya kapalı olsa da kullanabilirsiniz. Basılı tutarak çekim modunda, çekim başlayana kadar ses kısma tuşunu basılı tutun; bıraktığınızda çekim durur. Başlatma ve durdurma modlarında, seçtiğiniz ses tuşunu ayarladığınız süre boyunca basılı tutarak çekimi başlatın. Durdurmak için aynı süre boyunca tekrar basılı tutun. Tuşu bıraktığınızda çekim devam eder. Her kısayolun basılı tutma süresi ayrı ayarlanabilir. Telefonun kilidini açmak, güç tuşuna veya diğer ses tuşuna basmak çekimi durdurur. Yalnızca ekranın açılması veya kapanması çekimi durdurmaz. Bir çekim en fazla 1 saat sürebilir.</string>
+    <string name="how_to_use_summary">Seçtiğiniz kısayolu telefon kilitliyken, izin verdiğiniz ekran durumlarında kullanabilirsiniz. Basılı tutarak çekim modunda, çekim başlayana kadar ses kısma tuşunu basılı tutun; bıraktığınızda çekim durur. Başlatma ve durdurma modlarında, seçtiğiniz ses tuşunu ayarladığınız süre boyunca basılı tutarak çekimi başlatın. Durdurmak için aynı süre boyunca tekrar basılı tutun. Tuşu bıraktığınızda çekim devam eder. Her kısayolun basılı tutma süresi ayrı ayarlanabilir. Telefonun kilidini açmak, güç tuşuna veya diğer ses tuşuna basmak çekimi durdurur. Çekim başladıktan sonra ekranın açılması veya kapanması çekimi durdurmaz. Bir çekim en fazla 1 saat sürebilir.</string>
     <string name="first_use">İlk kullanım</string>
     <string name="first_use_summary">LSPosed içinde CameraSnap modülünü etkinleştirin. Kapsam olarak kamera uygulamasını ve Sistem Çerçevesi seçeneğini işaretleyip telefonu yeniden başlatın. Fotoğraf çekimi için kamera, video kaydı için ayrıca mikrofon izni gerekir.</string>
     <string name="folder_missing">Seçilen klasör bulunamadı.</string>
@@ -77,7 +77,7 @@
     <string name="notification_stop_hint">Bitirmek için ses kısma tuşunu bırakın veya “Durdur” seçeneğine dokunun.</string>
     <string name="stop">Durdur</string>
     <string name="thermal_stop">Cihaz aşırı ısındığı için çekim durduruldu.</string>
-    <string name="start_check">Çekim başlatılamadı. Bir çekim modu seçin, gerekli izinleri verin ve telefonun kilitli olduğundan emin olun.</string>
+    <string name="start_check">Çekim başlatılamadı. Bir çekim modu seçin, gerekli izinleri verin ve telefonun kilitli, kısayolun da ekranın mevcut durumu için etkin olduğundan emin olun.</string>
     <string name="start_hot">Çekim başlatılamadı. Cihazın soğumasını bekleyin.</string>
     <string name="start_failed">Çekim başlatılamadı: %1$s</string>
     <string name="photo_timeout">Kamera, fotoğrafı beklenen süre içinde iletmedi.</string>
@@ -164,4 +164,7 @@
     <string name="diagnostics_recording">Tanılama günlüğünü kaydet</string>
     <string name="diagnostics_recording_hint">Sorunları incelemek için tuş basışlarını ve çekim sürecini kaydeder. Günlükleri görüntüleyebilir ve paylaşabilirsiniz.</string>
     <string name="language_tr">Türkçe</string>
+    <string name="shortcut_screen_off">Telefon kilitliyken ve ekran kapalıyken kısayol</string>
+    <string name="shortcut_screen_on">Telefon kilitliyken ve ekran açıkken kısayol</string>
+    <string name="shortcut_scope_hint">Yalnızca yeni çekimlerin başlatılmasını etkiler. Kapalıyken çekim yapılmıyorsa ses tuşları normal çalışır. Ekranın açılması veya kapanması devam eden çekimi durdurmaz.</string>
 </resources>

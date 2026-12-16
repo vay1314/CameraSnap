@@ -16,13 +16,19 @@ final class CaptureLockGuard {
         void cancel(Runnable task);
     }
     private final BooleanSupplier locked;
+    private final BooleanSupplier allowed;
     private final Scheduler scheduler;
     private final Runnable onUnlock;
     private boolean monitoring;
     private final Runnable check = this::check;
 
     CaptureLockGuard(BooleanSupplier locked, Scheduler scheduler, Runnable onUnlock) {
+        this(locked, () -> true, scheduler, onUnlock);
+    }
+
+    CaptureLockGuard(BooleanSupplier locked, BooleanSupplier allowed, Scheduler scheduler, Runnable onUnlock) {
         this.locked = locked;
+        this.allowed = allowed;
         this.scheduler = scheduler;
         this.onUnlock = onUnlock;
     }
@@ -85,6 +91,12 @@ final class CaptureLockGuard {
 
     String state() { return state; }
 
+    boolean isCaptureAllowed() {
+        if (!isLocked()) return false;
+        try { return allowed.getAsBoolean(); }
+        catch (RuntimeException e) { return false; }
+    }
+
     void start() {
         stop();
         monitoring = true;
@@ -98,7 +110,7 @@ final class CaptureLockGuard {
 
     private void check() {
         if (!monitoring) return;
-        if (!isLocked()) {
+        if (!isCaptureAllowed()) {
             monitoring = false;
             onUnlock.run();
         } else scheduler.schedule(check, CHECK_INTERVAL_MS);
